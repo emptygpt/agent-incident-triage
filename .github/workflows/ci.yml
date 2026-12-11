@@ -30,6 +30,11 @@ jobs:
           git diff --exit-code -- tests/fixtures
       - name: Quickstart with python -m
         run: python -m agent_incident_triage tests/fixtures/claude_code_tool_loop.jsonl > /dev/null
+      - name: Redact a log, then check it is clean
+        run: |
+          python -m agent_incident_triage redact tests/fixtures/claude_code_share_logs.jsonl -o "$RUNNER_TEMP/shared.jsonl"
+          python -m agent_incident_triage redact --check "$RUNNER_TEMP/shared.jsonl"
+          ! python -m agent_incident_triage redact --check tests/fixtures/claude_code_share_logs.jsonl > /dev/null
       - name: Install and run the console script
         run: |
           python -m pip install .

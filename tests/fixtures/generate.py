@@ -158,6 +158,30 @@ def claude_healthy() -> None:
     write_jsonl("claude_code_healthy.jsonl", c.rows)
 
 
+def claude_share_logs() -> None:
+    """A session full of details that should not leave the building: emails, private IPs and home
+    directories. ``agent-incident-triage redact`` must remove them and leave a log that still
+    triages the same. Keys and tokens are never written to fixtures; the tests build fake ones."""
+    c = Claude()
+    c.user("The deploy to staging fails. Can you find out why?")
+    c.assistant([text("I'll check the deploy settings first."),
+                 tool("toolu_01", "Bash", {"command": "git config user.email && cat ~/.ssh/config"})],
+                2200, 55, "tool_use")
+    c.tool_result("toolu_01", "alice@example.com\nHost staging\n  HostName 10.0.12.7\n  User deploy\n"
+                              "  IdentityFile /Users/alice/.ssh/staging_ed25519")
+    failure = ("Connecting to deploy@10.0.12.7 (fd12:3456:789a::7) from 192.168.1.20 ...\n"
+               "POST https://deploy.example.com/api/releases -> HTTP 401 Unauthorized: invalid api key\n"
+               "log written to /Users/alice/.claude/projects/-Users-alice-shop/deploy.log")
+    for i in (2, 3):
+        c.assistant([tool(f"toolu_0{i}", "Bash", {"command": "./deploy.sh staging"})], 2400 + i * 100, 40, "tool_use")
+        c.tool_result(f"toolu_0{i}", failure, is_error=True)
+    c.assistant([text("The release API rejects the key in DEPLOY_API_KEY with 401 Unauthorized. Ask ops@example.com "
+                      "for a new key, then update /Users/alice/shop/.env.")], 2800, 70, "end_turn")
+    for row in c.rows:
+        row["cwd"] = "/Users/alice/shop"
+    write_jsonl("claude_code_share_logs.jsonl", c.rows)
+
+
 # --------------------------------------------------------------------------- Codex CLI
 
 
@@ -540,6 +564,7 @@ if __name__ == "__main__":
     claude_context_overflow()
     claude_prompt_injection()
     claude_healthy()
+    claude_share_logs()
     codex_repeated_error()
     codex_token_runaway()
     openai_rate_limit()
