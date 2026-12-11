@@ -3,6 +3,8 @@
 * ``langsmith``      LangChain / LangGraph runs exported from LangSmith
 * ``openai-agents``  OpenAI Agents SDK traces and spans
 * ``crewai``         CrewAI ``output_log_file`` logs (``.txt`` or ``.json``)
+* ``langchain-callbacks``  LangChain / LangGraph callback events written as they
+  happen (``on_chain_start``, ``on_tool_end``, ``on_llm_error`` ...), one per line
 
 Each format was written against the project's own public source, read in
 December 2026:
@@ -21,6 +23,10 @@ December 2026:
   https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/utilities/file_handler.py
   called from ``Crew._log_task_start`` and ``Crew._process_task_result`` in
   https://github.com/crewAIInc/crewAI/blob/main/lib/crewai/src/crewai/crew.py
+* LangChain callbacks: the ``on_*`` hooks of ``BaseCallbackHandler`` and the
+  ``astream_events`` v2 event shape
+  https://github.com/langchain-ai/langchain/blob/master/libs/core/langchain_core/callbacks/base.py
+  https://github.com/langchain-ai/langchain/blob/master/libs/core/langchain_core/runnables/schema.py
 """
 
 from __future__ import annotations
@@ -32,7 +38,7 @@ from typing import Any, Callable
 
 from .model import Event, Run
 
-FORMATS = ("langsmith", "openai-agents", "crewai")
+FORMATS = ("langsmith", "openai-agents", "crewai", "langchain-callbacks")
 
 
 @dataclass
@@ -121,7 +127,21 @@ def is_crewai_entry(obj: dict) -> bool:
     )
 
 
+LC_EVENTS = {
+    f"on_{kind}_{phase}"
+    for kind in ("chain", "tool", "llm", "chat_model", "retriever", "prompt", "parser", "agent")
+    for phase in ("start", "end", "error", "stream")
+} | {"on_retry", "on_text", "on_agent_action", "on_agent_finish", "on_custom_event", "on_llm_new_token"}
+
+
+def is_lc_callback_event(obj: dict) -> bool:
+    """One LangChain callback event: ``{"event": "on_tool_start", "run_id": ..., ...}``."""
+    return obj.get("event") in LC_EVENTS and ("run_id" in obj or "parent_run_id" in obj or "parent_ids" in obj)
+
+
 def classify_object(obj: dict) -> str | None:
+    if is_lc_callback_event(obj):
+        return "langchain-callbacks"
     if is_langsmith_run(obj):
         return "langsmith"
     if is_agents_item(obj):
@@ -161,7 +181,7 @@ def document_format(doc: Any) -> str | None:
             return "langsmith"
         if is_agents_item(doc):
             return "openai-agents"
-        for key in ("runs", "data", "spans", "traces", "items"):
+        for key in ("runs", "data", "spans", "traces", "items", "events"):
             if isinstance(doc.get(key), list):
                 inner = document_format(doc[key])
                 if inner:
@@ -241,7 +261,7 @@ def document_items(fmt: str, doc: Any, text: str) -> list[Item]:
             records = [doc]
         else:
             records = []
-            for key in ("traces", "runs", "data", "spans", "items"):
+            for key in ("traces", "runs", "data", "spans", "items", "events"):
                 if isinstance(doc.get(key), list):
                     records.extend(x for x in doc[key] if isinstance(x, dict))
     elif isinstance(doc, list):
@@ -250,7 +270,7 @@ def document_items(fmt: str, doc: Any, text: str) -> list[Item]:
         records = []
 
     items: list[Item] = []
-    if fmt == "crewai":
+    if fmt in ("crewai", "langchain-callbacks"):
         starts = _array_item_lines(text) if isinstance(doc, list) else []
         for position, obj in enumerate(records):
             line = starts[position] if position < len(starts) and len(starts) == len(records) else None
@@ -449,16 +469,27 @@ def parse_langsmith(b: Any, items: list[Item], run: Run) -> None:
 
 def _ls_llm(b: Any, item: Item, obj: dict, start: str | None, end: str | None, error: str | None,
             conv: _Conversation, pending: list[Event]) -> None:
-    inputs = obj.get("inputs") if isinstance(obj.get("inputs"), dict) else {}
+    _llm_inputs(b, item, start, obj.get("inputs"), conv)
+    _llm_outputs(b, item, end, obj.get("outputs"), error, conv, pending,
+                 (_int(obj.get("prompt_tokens")), _int(obj.get("completion_tokens"))))
+
+
+def _llm_inputs(b: Any, item: Item, ts: str | None, inputs: Any, conv: _Conversation) -> None:
+    """A model call's input messages (``messages``, one batch per call) or string ``prompts``."""
+    inputs = inputs if isinstance(inputs, dict) else {}
     messages = inputs.get("messages")
     if isinstance(messages, list) and messages and isinstance(messages[0], list):
         messages = messages[0]  # one batch per call
     if isinstance(messages, list):
-        conv.inputs(b, item, start, messages)
+        conv.inputs(b, item, ts, messages)
     elif isinstance(inputs.get("prompts"), list):
-        conv.inputs(b, item, start, [p for p in inputs["prompts"][:1] if isinstance(p, str)])
+        conv.inputs(b, item, ts, [p for p in inputs["prompts"][:1] if isinstance(p, str)])
 
-    outputs = obj.get("outputs") if isinstance(obj.get("outputs"), dict) else {}
+
+def _llm_outputs(b: Any, item: Item, ts: str | None, outputs: Any, error: str | None, conv: _Conversation,
+                 pending: list[Event], tokens: tuple[int | None, int | None] = (None, None)) -> None:
+    """A model call's reply (an ``LLMResult``, an OpenAI response or one message), its error and token use."""
+    outputs = outputs if isinstance(outputs, dict) else {}
     message = None
     generations = outputs.get("generations")
     if isinstance(generations, list) and generations:
@@ -475,19 +506,19 @@ def _ls_llm(b: Any, item: Item, obj: dict, start: str | None, end: str | None, e
         message = read_message(choice.get("message") or {})
         if message is not None and choice.get("finish_reason"):
             message.finish = str(choice["finish_reason"])
-    elif outputs.get("role") or outputs.get("type"):
+    elif outputs.get("role") or outputs.get("type") or outputs.get("lc") == 1:
         message = read_message(outputs)
 
     if message is not None:
-        for event in conv.output(b, item, end, message):
+        for event in conv.output(b, item, ts, message):
             if event.kind == "tool_call":
                 pending.append(event)
     if error:
-        _emit(b, item, end, "system", "error", text=error, is_error=True)
+        _emit(b, item, ts, "system", "error", text=error, is_error=True)
 
     tin, tout = message.usage if message is not None and message.usage else (None, None)
     if tin is None and tout is None:
-        tin, tout = _int(obj.get("prompt_tokens")), _int(obj.get("completion_tokens"))
+        tin, tout = tokens
     if tin is None and tout is None:
         llm_output = outputs.get("llm_output") if isinstance(outputs.get("llm_output"), dict) else {}
         usage = llm_output.get("token_usage") or llm_output.get("usage") or outputs.get("usage") or {}
@@ -495,7 +526,7 @@ def _ls_llm(b: Any, item: Item, obj: dict, start: str | None, end: str | None, e
             tin = _int(usage.get("prompt_tokens", usage.get("input_tokens")))
             tout = _int(usage.get("completion_tokens", usage.get("output_tokens")))
     if tin is not None or tout is not None:
-        _emit(b, item, end, "assistant", "usage", input_tokens=tin, output_tokens=tout)
+        _emit(b, item, ts, "assistant", "usage", input_tokens=tin, output_tokens=tout)
 
 
 def _ls_tool_call(b: Any, item: Item, obj: dict, start: str | None, pending: list[Event]) -> None:
@@ -763,8 +794,167 @@ def parse_crewai(b: Any, items: list[Item], run: Run) -> None:
         run.notes.append("CrewAI writes local time with no time zone; times are shown as written.")
 
 
+# --------------------------------------------------------------------------- LangChain callback events
+
+LC_MODEL_KINDS = ("llm", "chat_model")
+LC_LEAF_KINDS = {"llm", "chat_model", "tool", "retriever", "prompt", "parser"}
+
+
+def _lc_kind(event: str) -> tuple[str, str]:
+    """``on_chat_model_end`` -> (``chat_model``, ``end``)."""
+    body = event[3:] if event.startswith("on_") else event
+    kind, _, phase = body.rpartition("_")
+    return kind, phase
+
+
+def _lc_field(obj: dict, *keys: str) -> Any:
+    """A field at the top level, or under ``data`` as ``astream_events`` writes it."""
+    data = obj.get("data") if isinstance(obj.get("data"), dict) else {}
+    for key in keys:
+        for source in (obj, data):
+            if source.get(key) not in (None, ""):
+                return source[key]
+    return None
+
+
+def _lc_parent(obj: dict) -> str | None:
+    parent = _str(obj.get("parent_run_id"))
+    if parent is None and isinstance(obj.get("parent_ids"), list) and obj["parent_ids"]:
+        parent = _str(obj["parent_ids"][-1])
+    return parent
+
+
+def _lc_error_text(error: Any) -> str:
+    if isinstance(error, dict):
+        kind = error.get("type") or error.get("name")
+        message = error.get("message") or error.get("error") or _compact(error)
+        return f"{kind}: {message}" if kind else str(message)
+    return str(error)
+
+
+def _lc_user_input(inputs: Any) -> str | None:
+    """The question a root chain was started with."""
+    if isinstance(inputs, str):
+        return inputs
+    if not isinstance(inputs, dict):
+        return None
+    messages = inputs.get("messages")
+    if isinstance(messages, list):
+        for raw in reversed(messages):
+            message = read_message(raw)
+            if message is not None and message.role == "user" and message.text.strip():
+                return message.text
+        return None
+    for key in ("input", "question", "query", "prompt", "task"):
+        if isinstance(inputs.get(key), str):
+            return inputs[key]
+    return None
+
+
+def parse_langchain_callbacks(b: Any, items: list[Item], run: Run) -> None:
+    starts: dict[str, dict] = {}  # run_id -> its start event, for names and inputs on end/error events
+    kinds_by_id: dict[str, str] = {}
+    call_ids: dict[str, str | None] = {}  # tool run_id -> the call id its result answers
+    has_tools = any(_lc_kind(str(i.obj.get("event")))[0] == "tool" for i in items)
+    has_models = any(_lc_kind(str(i.obj.get("event")))[0] in LC_MODEL_KINDS for i in items)
+    conv = _Conversation(emit_tool_messages=not has_tools)
+    pending: list[Event] = []  # tool calls the model asked for that no tool run has answered yet
+    leaf_errors: set[str] = set()
+    root_asked = False
+
+    for item in items:
+        obj = item.obj
+        event = str(obj.get("event") or "")
+        kind, phase = _lc_kind(event)
+        run_id = _str(obj.get("run_id")) or f"#{item.line_no}"
+        ts = _str(obj.get("timestamp") or obj.get("time") or obj.get("created_at"))
+        start = starts.get(run_id, {})
+        if phase == "start":
+            starts[run_id] = obj
+            kinds_by_id[run_id] = kind
+        kind = kinds_by_id.get(run_id, kind)
+        name = _str(obj.get("name")) or _str(start.get("name")) or "?"
+        error = _lc_field(obj, "error")
+        error_text = _lc_error_text(error) if error not in (None, "") else None
+
+        if event == "on_retry":
+            _emit(b, item, ts, "log", "log", text=f"retrying {name}: {_text(_lc_field(obj, 'retry_state', 'error'))}")
+            continue
+
+        if kind in LC_MODEL_KINDS:
+            if phase == "start":
+                inputs = _lc_field(obj, "inputs", "input")
+                if not isinstance(inputs, dict):
+                    inputs = {}
+                inputs = dict(inputs)
+                for key in ("messages", "prompts"):
+                    if key in obj and key not in inputs:
+                        inputs[key] = obj[key]
+                _llm_inputs(b, item, ts, inputs, conv)
+            elif phase in ("end", "error"):
+                outputs = _lc_field(obj, "outputs", "response", "output")
+                if error_text:
+                    leaf_errors.add(_error_head(error_text))
+                _llm_outputs(b, item, ts, outputs, error_text, conv, pending)
+            continue
+
+        if kind == "tool":
+            if phase == "start":
+                inputs = _lc_field(obj, "inputs", "input", "input_str")
+                if isinstance(inputs, dict) and set(inputs) <= {"input", "tool_call_id", "callbacks"} and "input" in inputs:
+                    args = inputs["input"]
+                else:
+                    args = inputs
+                call_id = _str(inputs.get("tool_call_id")) if isinstance(inputs, dict) else None
+                call_id = call_id or _str(obj.get("tool_call_id"))
+                match = next((ev for ev in pending if call_id and ev.call_id == call_id), None)
+                if match is None:
+                    match = next((ev for ev in pending if ev.tool_name == name), None)
+                if match is not None:
+                    pending.remove(match)
+                    call_ids[run_id] = match.call_id
+                else:
+                    made = _emit(b, item, ts, "assistant", "tool_call", tool_name=name,
+                                 tool_input=_canon(args if args is not None else ""), call_id=call_id or run_id)
+                    call_ids[run_id] = made.call_id
+            elif phase in ("end", "error"):
+                output = _lc_field(obj, "outputs", "output")
+                if isinstance(output, dict) and "output" in output and len(output) == 1:
+                    output = output["output"]
+                message = read_message(output) if isinstance(output, dict) else None
+                text = message.text if message is not None and message.role == "tool" else _text(output)
+                failed = phase == "error" or bool(error_text) or (message is not None and message.status == "error")
+                if error_text:
+                    leaf_errors.add(_error_head(error_text))
+                    text = f"{text}\n{error_text}".strip() if text.strip() else error_text
+                call_id = call_ids.pop(run_id, None)
+                if call_id is None and run_id not in kinds_by_id:  # no start event: show the call anyway
+                    call_id = _emit(b, item, ts, "assistant", "tool_call", tool_name=name, tool_input="",
+                                    call_id=run_id).call_id
+                _emit(b, item, ts, "tool", "tool_result", text=text, call_id=call_id, is_error=failed, error_known=True)
+            continue
+
+        is_root = _lc_parent(obj) is None and _lc_parent(start) is None
+        if phase == "start" and kind == "chain" and is_root and not has_models and not root_asked:
+            question = _lc_user_input(_lc_field(obj, "inputs", "input"))
+            if question and question.strip():
+                root_asked = True
+                _emit(b, item, ts, "user", "message", text=question)
+        elif phase == "start" and kind == "chain" and is_root and has_models:
+            root_asked = True  # the model's own input messages carry the question
+        if error_text:
+            head = _error_head(error_text)
+            if kind in LC_LEAF_KINDS or head not in leaf_errors:
+                leaf_errors.add(head)
+                _emit(b, item, ts, "system", "error", text=error_text, is_error=True)
+
+    if items and not has_models:
+        run.notes.append("The callback log has no LLM or chat model events, so model messages and token counts are missing.")
+
+
 PARSERS: dict[str, Callable[[Any, list[Item], Run], None]] = {
     "langsmith": parse_langsmith,
     "openai-agents": parse_openai_agents,
     "crewai": parse_crewai,
+    "langchain-callbacks": parse_langchain_callbacks,
 }

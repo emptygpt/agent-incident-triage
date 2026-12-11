@@ -644,6 +644,95 @@ def crewai_tool_errors() -> None:
     write_text("crewai_tool_errors.txt", rows)
 
 
+# --------------------------------------------------------------------------- LangChain callback events
+# One JSON line per callback, as a BaseCallbackHandler that writes its arguments
+# would log them: ``event`` is the hook name, plus run_id, parent_run_id, name,
+# timestamp and the hook's own arguments (inputs, messages, prompts, response,
+# input_str, output, outputs, error).
+
+
+class Callbacks:
+    def __init__(self) -> None:
+        self.rows: list[dict] = []
+        self.n = 0
+
+    def new_id(self) -> str:
+        self.n += 1
+        return f"00000000-0000-4000-a000-{self.n:012d}"
+
+    def emit(self, event: str, run: str, name: str, seconds: float, parent: str | None = None, **fields) -> None:
+        row = {"event": event, "run_id": run, "parent_run_id": parent, "name": name, "timestamp": ts(seconds)}
+        row.update(fields)
+        self.rows.append(row)
+
+
+def llm_result(message: dict, finish: str, tokens: tuple[int, int]) -> dict:
+    return {"generations": [[{"text": message["kwargs"]["content"], "type": "ChatGeneration",
+                              "generation_info": {"finish_reason": finish}, "message": message}]],
+            "llm_output": {"token_usage": {"prompt_tokens": tokens[0], "completion_tokens": tokens[1],
+                                           "total_tokens": sum(tokens)}, "model_name": "chat-model"}}
+
+
+def callbacks_tool_loop() -> None:
+    """A LangGraph agent keeps calling an order lookup that times out, until the recursion limit stops it."""
+    cb = Callbacks()
+    question = "Where is order 4417? The customer says it never arrived."
+    root = cb.new_id()
+    cb.emit("on_chain_start", root, "LangGraph", 0, inputs={"messages": [{"role": "user", "content": question}]})
+    history = [lc_message("SystemMessage", "You are a support agent. Use lookup_order for order questions."),
+               lc_message("HumanMessage", question)]
+    tool_error = "OrderServiceError('upstream timeout after 20s for order 4417')"
+    t = 0.5
+    for step in range(1, 5):
+        args = {"order_id": "4417"}
+        call_id = f"call_lc_{step:03d}"
+        node = cb.new_id()
+        cb.emit("on_chain_start", node, "agent", t, root, inputs={"messages": list(history)})
+        llm = cb.new_id()
+        cb.emit("on_chat_model_start", llm, "ChatModel", t + 0.1, node, messages=[list(history)])
+        ai = lc_message("AIMessage", "", tool_calls=[{"name": "lookup_order", "args": args, "id": call_id,
+                                                      "type": "tool_call"}])
+        cb.emit("on_llm_end", llm, "ChatModel", t + 1.6, node, response=llm_result(ai, "tool_calls", (700 + step * 90, 24)))
+        cb.emit("on_chain_end", node, "agent", t + 1.7, root, outputs={"messages": [ai]})
+        tools = cb.new_id()
+        cb.emit("on_chain_start", tools, "tools", t + 2, root, inputs={"messages": [ai]})
+        tool = cb.new_id()
+        cb.emit("on_tool_start", tool, "lookup_order", t + 2.1, tools, input_str=str(args),
+                inputs={"order_id": "4417"})
+        cb.emit("on_tool_error", tool, "lookup_order", t + 4.1, tools, error=tool_error)
+        reply = lc_message("ToolMessage", f"Error: {tool_error}\n Please fix your mistakes.", tool_call_id=call_id,
+                           name="lookup_order", status="error")
+        cb.emit("on_chain_end", tools, "tools", t + 4.2, root, outputs={"messages": [reply]})
+        history += [ai, reply]
+        t += 5
+    cb.emit("on_chain_error", root, "LangGraph", t,
+            error="GraphRecursionError('Recursion limit of 8 reached without hitting a stop condition. "
+                  "You can increase the limit by setting the `recursion_limit` config key.')")
+    write_jsonl("langchain_callbacks_tool_loop.jsonl", cb.rows)
+
+
+def callbacks_rate_limit() -> None:
+    """A chain's model calls hit 429 three times in a row with no back-off, then one succeeds."""
+    cb = Callbacks()
+    question = "Summarise yesterday's support tickets in three bullet points."
+    root = cb.new_id()
+    cb.emit("on_chain_start", root, "RunnableSequence", 0, inputs={"input": question})
+    prompt = f"System: You summarise support tickets.\nHuman: {question}"
+    error = ("RateLimitError(\"Error code: 429 - {'error': {'message': 'Rate limit reached for requests per minute. "
+             "Please try again in 2s.', 'type': 'requests', 'code': 'rate_limit_exceeded'}}\")")
+    for i in range(3):
+        llm = cb.new_id()
+        cb.emit("on_llm_start", llm, "ChatModel", 0.2 + i * 0.3, root, prompts=[prompt])
+        cb.emit("on_llm_error", llm, "ChatModel", 0.3 + i * 0.3, root, error=error)
+    llm = cb.new_id()
+    cb.emit("on_llm_start", llm, "ChatModel", 5, root, prompts=[prompt])
+    final = lc_message("AIMessage", "- 12 tickets about late deliveries\n- 4 refund requests\n- 2 login problems")
+    cb.emit("on_llm_end", llm, "ChatModel", 7, root, response=llm_result(final, "stop", (380, 31)))
+    cb.emit("on_chain_end", root, "RunnableSequence", 7.1, outputs={"output": final["kwargs"]["content"]})
+    write_jsonl("langchain_callbacks_rate_limit.jsonl", cb.rows)
+
+
+
 if __name__ == "__main__":
     claude_tool_loop()
     claude_context_overflow()
@@ -666,4 +755,6 @@ if __name__ == "__main__":
     agents_token_runaway()
     crewai_silent_stop()
     crewai_tool_errors()
+    callbacks_tool_loop()
+    callbacks_rate_limit()
     print("fixtures written to", HERE.name)

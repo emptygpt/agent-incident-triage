@@ -1,4 +1,4 @@
-"""LangSmith (LangChain / LangGraph), OpenAI Agents SDK and CrewAI inputs."""
+"""LangSmith (LangChain / LangGraph), OpenAI Agents SDK, CrewAI and LangChain callback inputs."""
 
 import json
 
@@ -26,6 +26,8 @@ def kinds(run, kind):
         ("openai_agents_token_runaway.json", "openai-agents"),
         ("crewai_silent_stop.json", "crewai"),
         ("crewai_tool_errors.txt", "crewai"),
+        ("langchain_callbacks_tool_loop.jsonl", "langchain-callbacks"),
+        ("langchain_callbacks_rate_limit.jsonl", "langchain-callbacks"),
     ],
 )
 def test_auto_detects_new_formats(fixture_path, name, expected):
@@ -33,7 +35,7 @@ def test_auto_detects_new_formats(fixture_path, name, expected):
 
 
 def test_new_formats_are_cli_choices():
-    assert {"langsmith", "openai-agents", "crewai"} <= set(FORMATS)
+    assert {"langsmith", "openai-agents", "crewai", "langchain-callbacks"} <= set(FORMATS)
 
 
 # --------------------------------------------------------------------------- LangSmith
@@ -232,3 +234,122 @@ def test_cli_forced_format(fixture_path, tmp_path):
     out = tmp_path / "report.md"
     assert main([fixture_path("crewai_tool_errors.txt"), "--format", "crewai", "-o", str(out)]) == 0
     assert "**Format:** crewai" in out.read_text(encoding="utf-8")
+
+
+# --------------------------------------------------------------------------- LangChain callback events
+
+
+def test_callbacks_tool_loop_events(fixture_path):
+    run = load(fixture_path("langchain_callbacks_tool_loop.jsonl"))
+    calls, results = kinds(run, "tool_call"), kinds(run, "tool_result")
+    # the model's tool call and the on_tool_start that runs it are one call, not two
+    assert [c.tool_name for c in calls] == ["lookup_order"] * 4
+    assert [c.call_id for c in calls] == [f"call_lc_{n:03d}" for n in range(1, 5)]
+    assert [r.call_id for r in results] == [c.call_id for c in calls]
+    assert all(r.is_error and r.error_known for r in results)
+    assert "upstream timeout" in results[0].text
+    # every model call repeats the history; each input message is counted once
+    users = [e for e in run.events if e.role == "user"]
+    assert len(users) == 1 and users[0].text.startswith("Where is order 4417?")
+    usage = kinds(run, "usage")
+    assert [u.input_tokens for u in usage] == [790, 880, 970, 1060]
+    assert all(u.output_tokens == 24 for u in usage)
+    assert run.events[-1].kind == "error" and "GraphRecursionError" in run.events[-1].text
+    assert calls[0].line_no == 4 and results[0].line_no == 8
+
+
+def test_callbacks_tool_loop_detectors(fixture_path):
+    assert detectors(load(fixture_path("langchain_callbacks_tool_loop.jsonl"))) == [
+        "repeated_error", "tool_loop", "turn_limit"]
+
+
+def test_callbacks_rate_limit(fixture_path):
+    run = load(fixture_path("langchain_callbacks_rate_limit.jsonl"))
+    errors = kinds(run, "error")
+    assert len(errors) == 3 and all("429" in e.text for e in errors)
+    final = run.events[-2]
+    assert final.role == "assistant" and final.text.startswith("- 12 tickets") and final.stop_reason == "stop"
+    assert run.events[-1].kind == "usage" and run.events[-1].input_tokens == 380
+    assert detectors(run) == ["rate_limit"]
+
+
+def _cb(event, n, name, parent=None, **fields):
+    row = {"event": event, "run_id": f"00000000-0000-4000-b000-{n:012d}", "name": name,
+           "parent_run_id": None if parent is None else f"00000000-0000-4000-b000-{parent:012d}",
+           "timestamp": f"2026-01-15T10:00:{n:02d}Z"}
+    row.update(fields)
+    return row
+
+
+def test_callbacks_tools_only_chain_error_not_doubled():
+    error = "ValueError('bad date: 15/01/2026')"
+    rows = [_cb("on_chain_start", 1, "pipeline", inputs={"input": "Parse the invoice dates."})]
+    for n in (2, 3, 4):
+        rows += [_cb("on_tool_start", n, "parse_date", 1, input_str="15/01/2026"),
+                 _cb("on_tool_error", n, "parse_date", 1, error=error)]
+    rows.append(_cb("on_chain_error", 1, "pipeline", error=error))
+    run = parse_text("\n".join(json.dumps(r) for r in rows))
+    assert run.fmt == "langchain-callbacks"
+    # the root question is shown when no model event carries it; the chain's copy of the tool error is dropped
+    assert [e.kind for e in run.events] == ["message"] + ["tool_call", "tool_result"] * 3
+    assert run.events[0].role == "user" and run.events[0].text == "Parse the invoice dates."
+    assert [e.line_no for e in kinds(run, "tool_call")] == [2, 4, 6]
+    assert kinds(run, "tool_call")[0].tool_input == "15/01/2026"
+    assert any("no LLM or chat model events" in note for note in run.notes)
+    assert "tool_loop" in detectors(run)
+
+
+def test_callbacks_astream_events_shape_healthy():
+    """``astream_events(version="v2")`` puts input/output under ``data`` and parents in ``parent_ids``."""
+    root, model, tool = "run-root", "run-model", "run-tool"
+    ai_call = {"role": "assistant", "content": "", "tool_calls": [
+        {"name": "get_time", "args": {"tz": "UTC"}, "id": "call_t1", "type": "tool_call"}]}
+    ai_final = {"role": "assistant", "content": "It is 10:00 UTC.",
+                "usage_metadata": {"input_tokens": 40, "output_tokens": 7, "total_tokens": 47},
+                "response_metadata": {"finish_reason": "stop"}}
+    rows = [
+        {"event": "on_chain_start", "run_id": root, "parent_ids": [], "name": "graph",
+         "data": {"input": {"messages": [{"role": "user", "content": "What time is it?"}]}}},
+        {"event": "on_chat_model_start", "run_id": model, "parent_ids": [root], "name": "model",
+         "data": {"input": {"messages": [[{"role": "user", "content": "What time is it?"}]]}}},
+        {"event": "on_chat_model_stream", "run_id": model, "parent_ids": [root], "name": "model",
+         "data": {"chunk": {"content": ""}}},
+        {"event": "on_chat_model_end", "run_id": model, "parent_ids": [root], "name": "model",
+         "data": {"output": ai_call}},
+        {"event": "on_tool_start", "run_id": tool, "parent_ids": [root], "name": "get_time",
+         "data": {"input": {"tz": "UTC"}}},
+        {"event": "on_tool_end", "run_id": tool, "parent_ids": [root], "name": "get_time",
+         "data": {"output": {"role": "tool", "content": "10:00", "tool_call_id": "call_t1"}}},
+        {"event": "on_chat_model_start", "run_id": "run-model-2", "parent_ids": [root], "name": "model",
+         "data": {"input": {"messages": [[{"role": "user", "content": "What time is it?"}, ai_call,
+                                          {"role": "tool", "content": "10:00", "tool_call_id": "call_t1"}]]}}},
+        {"event": "on_chat_model_end", "run_id": "run-model-2", "parent_ids": [root], "name": "model",
+         "data": {"output": ai_final}},
+        {"event": "on_chain_end", "run_id": root, "parent_ids": [], "name": "graph",
+         "data": {"output": {"messages": [ai_final]}}},
+    ]
+    run = parse_text("\n".join(json.dumps(r) for r in rows))
+    assert run.fmt == "langchain-callbacks"
+    assert [(e.role, e.kind) for e in run.events] == [
+        ("user", "message"), ("assistant", "tool_call"), ("tool", "tool_result"),
+        ("assistant", "message"), ("assistant", "usage")]
+    assert kinds(run, "tool_result")[0].call_id == "call_t1" and kinds(run, "tool_result")[0].text == "10:00"
+    assert run_all(run) == []
+
+
+def test_callbacks_json_array_and_events_wrapper():
+    rows = [_cb("on_llm_start", 1, "llm", prompts=["Say hi."]),
+            _cb("on_llm_end", 1, "llm", response={"generations": [[{"text": "Hi!", "generation_info": {
+                "finish_reason": "stop"}}]], "llm_output": {"token_usage": {"prompt_tokens": 3, "completion_tokens": 2}}})]
+    for text in (json.dumps(rows, indent=2), json.dumps({"events": rows})):
+        run = parse_text(text)
+        assert run.fmt == "langchain-callbacks"
+        assert [(e.role, e.text) for e in kinds(run, "message")] == [("user", "Say hi."), ("assistant", "Hi!")]
+        assert kinds(run, "usage")[0].output_tokens == 2
+        assert run_all(run) == []
+
+
+def test_callbacks_do_not_capture_other_formats():
+    # a chat log line that happens to carry an "event" key is still OpenAI-style
+    line = json.dumps({"event": "message", "role": "user", "content": "hello"})
+    assert parse_text(line).fmt == "openai"

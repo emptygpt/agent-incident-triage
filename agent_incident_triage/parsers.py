@@ -11,8 +11,9 @@ Supported inputs (auto-detected):
 * ``langsmith``    LangChain / LangGraph runs exported from LangSmith (JSON or JSONL)
 * ``openai-agents`` OpenAI Agents SDK traces and spans (JSON or JSONL)
 * ``crewai``       CrewAI ``output_log_file`` logs (``.txt`` or ``.json``)
+* ``langchain-callbacks`` LangChain / LangGraph callback events (``on_tool_start`` ...), one per line
 
-The last three live in ``frameworks.py``.
+The last four live in ``frameworks.py``.
 """
 
 from __future__ import annotations
@@ -169,7 +170,7 @@ def detect_format(lines: list[str]) -> str:
     if len(objects) < 0.6 * len(sample):
         return "text"
 
-    scores = {"claude-code": 0, "codex": 0, "openai": 0, "langsmith": 0, "openai-agents": 0, "crewai": 0}
+    scores = {name: 0 for name in FORMATS if name != "text"}
     for obj in objects:
         kind = obj.get("type")
         framework = frameworks.classify_object(obj)
