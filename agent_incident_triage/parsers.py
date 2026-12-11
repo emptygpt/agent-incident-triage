@@ -575,13 +575,26 @@ TS_PREFIX = re.compile(
     r"^\s*\[?(?P<ts>\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?)\]?\s*"
 )
 LEVEL_ERROR = re.compile(r"\b(ERROR|FATAL|CRITICAL)\b|Traceback \(most recent call last\)")
+# Console output (the logs people paste into issues) prints errors without a log level:
+# "Error: …", "API Error: 400 {…}", "⚠ stream error: …", "codex: Turn error: …",
+# "langgraph.errors.GraphRecursionError: …".
+PLAIN_ERROR = re.compile(r"(?:^\W{0,4}|:\s+)(?:\w+\s+)?error\s*:", re.I)
+EXCEPTION_PREFIX = re.compile(r"^(?:[A-Za-z_]\w*\.)*[A-Z]\w*(?:Error|Exception)\s*:")
+# The line that ends a Python traceback: an unindented "module.ExceptionName: message".
+TRACEBACK_END = re.compile(r"^(?:[A-Za-z_]\w*\.)*[A-Za-z_]\w*(?::\s|:?$)")
+TRACEBACK_START = "Traceback (most recent call last)"
 TEXT_TOOL_CALL = re.compile(
     r"\b(?:tool[_ ]call|calling tool|invoking tool|tool_use)\b\s*[:=]?\s*(?P<name>[\w.\-/]+)\s*(?P<args>.*)$",
     re.I,
 )
 
 
+def _is_text_error(body: str) -> bool:
+    return bool(LEVEL_ERROR.search(body) or PLAIN_ERROR.search(body) or EXCEPTION_PREFIX.match(body))
+
+
 def _parse_text_lines(b: _Builder, lines: Iterable[str]) -> None:
+    traceback: Event | None = None
     for line_no, line in enumerate(lines, start=1):
         if not line.strip():
             continue
@@ -589,10 +602,18 @@ def _parse_text_lines(b: _Builder, lines: Iterable[str]) -> None:
         match = TS_PREFIX.match(line)
         b.ts = match.group("ts").replace(",", ".") if match else None
         body = line[match.end():] if match else line.strip()
+        if traceback is not None and not match and not line[:1].isspace() and TRACEBACK_END.match(body):
+            # The exception line names the error, so it carries it rather than the "Traceback" header.
+            traceback.kind, traceback.is_error = "log", False
+            traceback = None
+            b.add("log", "error", text=body, is_error=True)
+            continue
         tool = TEXT_TOOL_CALL.search(body)
-        if tool and not LEVEL_ERROR.search(body):
+        if tool and not _is_text_error(body):
             b.add("assistant", "tool_call", text=body, tool_name=tool.group("name"),
                   tool_input=canonical_input(tool.group("args").strip()))
             continue
-        is_err = bool(LEVEL_ERROR.search(body))
-        b.add("log", "error" if is_err else "log", text=body, is_error=is_err)
+        is_err = _is_text_error(body)
+        event = b.add("log", "error" if is_err else "log", text=body, is_error=is_err)
+        if TRACEBACK_START in body:
+            traceback = event

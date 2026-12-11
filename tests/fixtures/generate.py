@@ -305,6 +305,23 @@ def text_auth_failure() -> None:
     ])
 
 
+def text_console_errors() -> None:
+    # Console output as people paste it into bug reports: no timestamps or log levels,
+    # an API error printed as "API Error: 400 {...}" and a Python traceback.
+    write_text("text_console_errors.log", [
+        "> Running agent: summarise_tickets",
+        "Calling tool search_tickets",
+        'API Error: 400 {"type":"error","error":{"type":"invalid_request_error","message":"messages.3: '
+        '`tool_use` ids were found without `tool_result` blocks immediately after: toolu_000000000000000000000001."}}',
+        "Traceback (most recent call last):",
+        '  File "/app/agent.py", line 12, in <module>',
+        "    main()",
+        '  File "/app/agent.py", line 9, in main',
+        '    raise PipelineError("tool result missing")',
+        "example_agent.errors.PipelineError: tool result missing",
+    ])
+
+
 # --------------------------------------------------------------------------- LangSmith (LangChain / LangGraph)
 #
 # Runs as the LangSmith SDK's ``Run`` model dumps them: run_type, start/end time,
@@ -570,6 +587,7 @@ if __name__ == "__main__":
     openai_rate_limit()
     openai_silent_stop()
     text_auth_failure()
+    text_console_errors()
     langsmith_tool_loop()
     langsmith_rate_limit()
     agents_prompt_injection()

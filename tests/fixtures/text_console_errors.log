@@ -1,0 +1,9 @@
+> Running agent: summarise_tickets
+Calling tool search_tickets
+API Error: 400 {"type":"error","error":{"type":"invalid_request_error","message":"messages.3: `tool_use` ids were found without `tool_result` blocks immediately after: toolu_000000000000000000000001."}}
+Traceback (most recent call last):
+  File "/app/agent.py", line 12, in <module>
+    main()
+  File "/app/agent.py", line 9, in main
+    raise PipelineError("tool result missing")
+example_agent.errors.PipelineError: tool result missing
