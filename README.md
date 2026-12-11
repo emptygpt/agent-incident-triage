@@ -43,8 +43,12 @@ Claude Code keeps session transcripts under `~/.claude/projects/`, and Codex CLI
 | `token_runaway` | Tokens per turn growing over the run, a single-turn spike, or a total over `--token-budget` | `codex_token_runaway.jsonl` |
 | `prompt_injection` | Tool output that addresses the model ("ignore previous instructions", "do not tell the user", `curl … \| sh`, hidden Unicode); critical if the next tool call uses an address from that text | `claude_code_prompt_injection.jsonl` |
 | `silent_stop` | The run ends on a tool call, a tool result, an error, an empty message, a length cut-off, or a message that promises work that never happens | `openai_silent_stop.jsonl` |
+| `turn_limit` | The framework's own cap stopped the run: Agents SDK `MaxTurnsExceeded`, LangGraph `GraphRecursionError`, CrewAI / LangChain "Agent stopped due to iteration limit or time limit" | `text_turn_limit.log` |
+| `retries_exhausted` | Numbered retries (`retrying 3/5`, `attempt 2 of 3`, `Reconnecting... 5/5`) that used their last attempt and still failed, with the error they end on | `text_retries_exhausted.log` |
 
 The framework formats have their own fixtures too: `langsmith_tool_loop.json` (tool loop, repeated error, silent stop), `langsmith_rate_limit.json` (429 storm), `openai_agents_prompt_injection.jsonl` (critical prompt injection), `openai_agents_token_runaway.json` (token runaway), `crewai_silent_stop.json` (silent stop) and `crewai_tool_errors.txt` (tool loop and 429 storm). `claude_code_share_logs.jsonl` (auth failure) is full of emails, private IPs and home paths for the `redact` tests.
+
+Pasted logs have their own fixtures: `text_console_errors.log` (console output with no log levels and a Python traceback), `claude_code_pasted_excerpt.txt` (pretty-printed Claude Code records with notes between them) and `claude_code_streaming_usage.jsonl` (one reply written as several lines whose usage grows). They reproduce shapes found by running the tool on logs attached to public bug reports; the real logs are not in this repository.
 
 Every fixture is synthetic and can be rebuilt with `python tests/fixtures/generate.py`. A clean run (`claude_code_healthy.jsonl`) must produce no findings.
 
@@ -58,9 +62,9 @@ Every fixture is synthetic and can be rebuilt with `python tests/fixtures/genera
 | `langsmith` | LangChain / LangGraph runs from LangSmith: a JSON array of runs, `{"runs": [...]}`, one root run with nested `child_runs`, or one run per line (JSONL) | dump the runs that `Client().list_runs(trace_id=...)` or `read_run(..., load_child_runs=True)` return, for example `json.dumps([r.model_dump(mode="json") for r in runs])` |
 | `openai-agents` | OpenAI Agents SDK traces: `Trace.export()` / `Span.export()` items, one per line or as a JSON array, or the `{"data": [...]}` payload the SDK's exporter sends | a tracing processor whose `on_trace_start` / `on_span_end` write `item.export()` to a file |
 | `crewai` | CrewAI `output_log_file`, either the `.txt` lines (`2026-01-15 10:00:00: task_name="…", agent="…", status="started"`) or the `.json` array | `Crew(..., output_log_file="crew_log.txt")` or `"crew_log.json"` |
-| `text` | Plain text logs, one entry per line | anything else |
+| `text` | Plain text logs and console output, one entry per line; lines with a log level of ERROR, FATAL or CRITICAL, `Error:` style prefixes (`API Error: 400`, `stream error:`) and Python tracebacks count as errors | anything else |
 
-Auto-detection reads the first records of the file, so `--format` is only needed for unusual files.
+Auto-detection reads the first records of the file, so `--format` is only needed for unusual files. Claude Code and Codex records pasted from a bug report also work: pretty-printed (with notes between records) or wrapped in a JSON array.
 
 What each framework parser reads, and what it cannot see:
 
