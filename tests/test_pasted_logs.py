@@ -44,3 +44,46 @@ def test_plain_error_prefixes(tmp_path):
     )
     kinds = [ev.kind for ev in load(str(log)).events]
     assert kinds == ["error", "error", "error", "tool_call", "log"]
+
+
+def test_agents_sdk_max_turns_traceback(fixture_path):
+    findings = findings_for(fixture_path("text_turn_limit.log"))
+    limits = by_detector(findings, "turn_limit")
+    assert len(limits) == 1 and limits[0].severity == "high"
+    assert limits[0].evidence[0].event.text.startswith("agents.exceptions.MaxTurnsExceeded")
+    assert not by_detector(findings, "silent_stop"), "the cap explains the stop; no second finding"
+
+
+def test_langgraph_recursion_limit_line(tmp_path):
+    log = tmp_path / "graph.log"
+    log.write_text(
+        "langgraph.errors.GraphRecursionError: Recursion limit of 25 reached without hitting a stop "
+        "condition. You can increase the limit by setting the recursion_limit config key.\n",
+        encoding="utf-8",
+    )
+    findings = findings_for(str(log))
+    assert [f.detector for f in findings] == ["turn_limit"]
+
+
+def test_crewai_iteration_limit_answer(tmp_path):
+    log = tmp_path / "crew_log.txt"
+    log.write_text(
+        '2026-01-15 10:00:00: task_name="lookup", task="Find similar cases.", agent="Retriever", status="started"\n'
+        '2026-01-15 10:00:20: task_name="lookup", task="Find similar cases.", agent="Retriever", '
+        'status="completed", output="Agent stopped due to iteration limit or time limit."\n',
+        encoding="utf-8",
+    )
+    run = load(str(log))
+    assert run.fmt == "crewai"
+    assert [f.detector for f in run_all(run, Settings())] == ["turn_limit"]
+
+
+def test_model_mentioning_a_limit_is_not_a_stop(tmp_path):
+    log = tmp_path / "chat.jsonl"
+    log.write_text(
+        '{"role": "user", "content": "Why did my graph fail?"}\n'
+        '{"role": "assistant", "content": "A GraphRecursionError means the recursion limit of 25 reached its cap; '
+        'add a stop condition."}\n',
+        encoding="utf-8",
+    )
+    assert by_detector(findings_for(str(log)), "turn_limit") == []

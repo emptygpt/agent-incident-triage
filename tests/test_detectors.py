@@ -15,6 +15,7 @@ CASES = [
     ("token_runaway", "codex_token_runaway.jsonl", "high"),
     ("prompt_injection", "claude_code_prompt_injection.jsonl", "critical"),
     ("silent_stop", "openai_silent_stop.jsonl", "high"),
+    ("turn_limit", "text_turn_limit.log", "high"),
 ]
 
 

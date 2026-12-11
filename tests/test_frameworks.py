@@ -60,7 +60,7 @@ def test_langsmith_flat_export_events(fixture_path):
 
 
 def test_langsmith_tool_loop_detectors(fixture_path):
-    assert detectors(load(fixture_path("langsmith_tool_loop.json"))) == ["repeated_error", "silent_stop", "tool_loop"]
+    assert detectors(load(fixture_path("langsmith_tool_loop.json"))) == ["repeated_error", "tool_loop", "turn_limit"]
 
 
 def test_langsmith_nested_child_runs_rate_limit(fixture_path):
@@ -164,7 +164,7 @@ def test_openai_agents_errors_handoffs_and_guardrails():
     assert run.events[-1].kind == "error" and "Max turns (10) exceeded" in run.events[-1].text
     result = kinds(run, "tool_result")[0]
     assert result.is_error and result.error_known and result.text == "Error running tool: timed out"
-    assert "silent_stop" in detectors(run)
+    assert "turn_limit" in detectors(run)  # the max-turns error explains the stop
 
 
 def test_openai_agents_healthy_chat_completions_trace():

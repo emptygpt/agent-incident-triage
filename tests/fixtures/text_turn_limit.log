@@ -1,0 +1,13 @@
+### (Lookup Agent) 1: Agent Lookup Agent started
+### (Lookup Agent) 2: Agent Lookup Agent started tool get_order_status
+### (Lookup Agent) 3: Agent Lookup Agent ended tool get_order_status with result pending
+### (Lookup Agent) 4: Agent Lookup Agent started tool get_order_status
+### (Lookup Agent) 5: Agent Lookup Agent ended tool get_order_status with result pending
+### (Lookup Agent) 6: Agent Lookup Agent started tool get_order_status
+### (Lookup Agent) 7: Agent Lookup Agent ended tool get_order_status with result pending
+Traceback (most recent call last):
+  File "/app/run_agent.py", line 40, in <module>
+    asyncio.run(main())
+  File "/app/.venv/lib/python3.12/site-packages/agents/run.py", line 405, in run
+    raise MaxTurnsExceeded(f"Max turns ({max_turns}) exceeded")
+agents.exceptions.MaxTurnsExceeded: Max turns (10) exceeded

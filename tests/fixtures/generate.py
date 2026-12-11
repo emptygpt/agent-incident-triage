@@ -322,6 +322,25 @@ def text_console_errors() -> None:
     ])
 
 
+def text_turn_limit() -> None:
+    # An OpenAI Agents SDK script printing its hook events, then dying on the turn cap.
+    rows = ["### (Lookup Agent) 1: Agent Lookup Agent started"]
+    for i in range(3):
+        rows += [
+            f"### (Lookup Agent) {2 * i + 2}: Agent Lookup Agent started tool get_order_status",
+            f"### (Lookup Agent) {2 * i + 3}: Agent Lookup Agent ended tool get_order_status with result pending",
+        ]
+    rows += [
+        "Traceback (most recent call last):",
+        '  File "/app/run_agent.py", line 40, in <module>',
+        "    asyncio.run(main())",
+        '  File "/app/.venv/lib/python3.12/site-packages/agents/run.py", line 405, in run',
+        '    raise MaxTurnsExceeded(f"Max turns ({max_turns}) exceeded")',
+        "agents.exceptions.MaxTurnsExceeded: Max turns (10) exceeded",
+    ]
+    write_text("text_turn_limit.log", rows)
+
+
 # --------------------------------------------------------------------------- LangSmith (LangChain / LangGraph)
 #
 # Runs as the LangSmith SDK's ``Run`` model dumps them: run_type, start/end time,
@@ -588,6 +607,7 @@ if __name__ == "__main__":
     openai_silent_stop()
     text_auth_failure()
     text_console_errors()
+    text_turn_limit()
     langsmith_tool_loop()
     langsmith_rate_limit()
     agents_prompt_injection()

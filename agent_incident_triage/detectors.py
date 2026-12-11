@@ -96,6 +96,16 @@ KILLED_RE = re.compile(
     re.I,
 )
 
+TURN_LIMIT_RE = re.compile(
+    r"\bMaxTurnsExceeded\b|\bmax turns \(\d+\) exceeded|\bGraphRecursionError\b|\brecursion limit of \d+ reached"
+    r"|\b(?:agent )?stopped due to (?:max(?:imum)? )?(?:iteration|time) limit|\berror_max_turns\b"
+    r"|\breached (?:the )?max(?:imum)? (?:number of )?(?:turns|iterations|steps)\b"
+    r"|\bmax(?:imum)? (?:turns|iterations|steps) (?:reached|exceeded)\b",
+    re.I,
+)
+
+SOURCE_LINE = re.compile(r'^(?:raise\b|File ")')
+
 TS_RE = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?")
 UUID_RE = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.I)
 HEX_RE = re.compile(r"\b0x[0-9a-f]+\b|\b[0-9a-f]{12,}\b", re.I)
@@ -290,7 +300,7 @@ def detect_tool_loop(run: Run, s: Settings) -> list[Finding]:
 def detect_repeated_error(run: Run, s: Settings) -> list[Finding]:
     groups: dict[str, list[Event]] = {}
     for ev in run.events:
-        if not is_errorish(ev) or classify(ev):
+        if not is_errorish(ev) or classify(ev) or turn_limit_match(ev):
             continue
         signature = error_signature(ev.text)
         if signature:
@@ -541,6 +551,47 @@ def detect_prompt_injection(run: Run, s: Settings) -> list[Finding]:
     return findings
 
 
+def turn_limit_match(ev: Event) -> re.Match | None:
+    """A turn, step or iteration cap stopping the run (Agents SDK, LangGraph, CrewAI, LangChain, Claude Code)."""
+    if ev.role == "user" or ev.kind in ("usage", "tool_call", "meta"):
+        return None
+    if ev.role == "log" and not ev.is_error and SOURCE_LINE.match(ev.text):
+        return None  # a traceback frame quoting the code that raised it
+    if ev.role == "assistant" and ev.kind == "message":
+        # Frameworks put the stop notice in place of the final answer; a model talking
+        # about these limits elsewhere in its reply is not a stop.
+        return TURN_LIMIT_RE.match(ev.text.strip())
+    return TURN_LIMIT_RE.search(ev.text) or (TURN_LIMIT_RE.search(ev.stop_reason) if ev.stop_reason else None)
+
+
+def detect_turn_limit(run: Run, s: Settings) -> list[Finding]:
+    hits, matches = [], {}
+    for ev in run.events:
+        match = turn_limit_match(ev)
+        if match:
+            hits.append(ev)
+            matches[ev.index] = snippet(ev.text or ev.stop_reason or "", match)
+    if not hits:
+        return []
+    lines = {ev.line_no if ev.line_no is not None else f"i{ev.index}" for ev in hits}
+    return [
+        _finding(
+            "turn_limit",
+            "Agent stopped by its turn or iteration limit",
+            "high",
+            f"The run was cut off by a turn, step or iteration cap ({len(lines)} time(s), first at {_line(hits[0])}), "
+            "so the agent did not finish on its own. A cap is usually the end of a loop: the steps just before it "
+            "show what the agent kept doing.",
+            hits,
+            "Read the steps before the cap and fix what repeats (see any loop or repeated-error finding). Raising "
+            "max_turns, recursion_limit or max_iter only moves the same stop later, unless the task really needs "
+            "more steps.",
+            len(lines),
+            matches,
+        )
+    ]
+
+
 def detect_silent_stop(run: Run, s: Settings) -> list[Finding]:
     meaningful = [
         ev
@@ -550,6 +601,8 @@ def detect_silent_stop(run: Run, s: Settings) -> list[Finding]:
     if not meaningful:
         return []
     last = meaningful[-1]
+    if turn_limit_match(last):
+        return []  # detect_turn_limit reports this stop and why it happened
     hint = (
         "Make the agent always end with a final message (even on failure), and log why the loop exited: "
         "turn cap, timeout, crash, or an error the harness swallowed."
@@ -610,6 +663,7 @@ DETECTORS: list[tuple[str, Callable[[Run, Settings], list[Finding]]]] = [
     ("token_runaway", detect_token_runaway),
     ("prompt_injection", detect_prompt_injection),
     ("silent_stop", detect_silent_stop),
+    ("turn_limit", detect_turn_limit),
 ]
 
 
