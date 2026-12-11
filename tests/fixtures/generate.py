@@ -107,6 +107,37 @@ def claude_tool_loop() -> None:
     write_jsonl("claude_code_tool_loop.jsonl", c.rows)
 
 
+def claude_pasted_excerpt() -> None:
+    # Claude Code records as people paste them into an issue: pretty-printed, with notes
+    # between them. The excerpt shows the same Bash call three times with the same failure.
+    c = Claude()
+    for i in range(1, 4):
+        c.assistant([tool(f"toolu_0{i}", "Bash", {"command": "npm test -- dates"})], 900 + 100 * i, 30, "tool_use")
+        c.tool_result(f"toolu_0{i}", "FAIL src/dates.test.ts\n  expected '2026-W03', received null", is_error=True)
+    parts = ["Here is the part of the session transcript where it gets stuck:", ""]
+    for n, row in enumerate(c.rows):
+        parts.append(json.dumps(row, indent=2))
+        if n == 1:
+            parts += ["", "(it then does the same thing again)", ""]
+    write_text("claude_code_pasted_excerpt.txt", parts)
+
+
+def claude_streaming_usage() -> None:
+    # One reply streamed as three content blocks. Claude Code writes a line per block and
+    # each carries the usage so far, so output_tokens grows: 8, 8, then 310.
+    c = Claude()
+    c.user("Rename the config loader and update its callers.")
+    c.assistant([{"type": "thinking", "thinking": "Find the callers first."}, text("I'll search for callers."),
+                 tool("toolu_01", "Grep", {"pattern": "loadConfig"})], 1, 8, "tool_use")
+    for row, out in zip(c.rows[1:], (8, 8, 310)):
+        row["message"]["usage"] = {"input_tokens": 1, "cache_creation_input_tokens": 510,
+                                   "cache_read_input_tokens": 40716, "output_tokens": out}
+        row["message"]["stop_reason"] = None  # Claude Code leaves stop_reason null on these lines
+    c.tool_result("toolu_01", "src/config.ts\nsrc/main.ts")
+    c.assistant([text("Renamed loadConfig to readConfig in src/config.ts and updated src/main.ts.")], 1, 40, "end_turn")
+    write_jsonl("claude_code_streaming_usage.jsonl", c.rows)
+
+
 def claude_context_overflow() -> None:
     c = Claude()
     c.user("Read every file in the logs folder and tell me which service failed first.")
@@ -619,6 +650,8 @@ if __name__ == "__main__":
     claude_prompt_injection()
     claude_healthy()
     claude_share_logs()
+    claude_pasted_excerpt()
+    claude_streaming_usage()
     codex_repeated_error()
     codex_token_runaway()
     openai_rate_limit()

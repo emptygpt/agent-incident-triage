@@ -5,6 +5,8 @@ issues showed these gaps. The real logs are not in this repository; each
 fixture here is made up and reproduces one shape.
 """
 
+import json
+
 from agent_incident_triage.detectors import Settings, run_all
 from agent_incident_triage.parsers import load
 
@@ -132,3 +134,38 @@ def test_durations_do_not_split_a_repeated_error(tmp_path):
     )
     errors = [f for f in findings_for(str(log)) if f.detector == "repeated_error"]
     assert len(errors) == 1 and errors[0].count == 3
+
+
+def test_pretty_printed_claude_records_with_notes(fixture_path):
+    run = load(fixture_path("claude_code_pasted_excerpt.txt"))
+    assert run.fmt == "claude-code"
+    calls = [ev for ev in run.events if ev.kind == "tool_call"]
+    assert [ev.line_no for ev in calls] == [3, 49, 92], "evidence points at the line each record starts on"
+    assert any("pasted records" in note for note in run.notes)
+    loops = by_detector(run_all(run, Settings()), "tool_loop")
+    assert loops and loops[0].count == 3
+
+
+def test_claude_records_in_a_json_array(fixture_path, tmp_path):
+    rows = [json.loads(line) for line in open(fixture_path("claude_code_tool_loop.jsonl"), encoding="utf-8")]
+    pasted = tmp_path / "excerpt.json"
+    pasted.write_text(json.dumps(rows, indent=2), encoding="utf-8")
+    run = load(str(pasted))
+    assert run.fmt == "claude-code"
+    assert by_detector(run_all(run, Settings()), "tool_loop")
+
+
+def test_claude_streaming_usage_keeps_the_final_output_count(fixture_path):
+    run = load(fixture_path("claude_code_streaming_usage.jsonl"))
+    usage = [ev for ev in run.events if ev.kind == "usage"]
+    assert [(ev.input_tokens, ev.output_tokens) for ev in usage] == [(41227, 310), (1, 40)]
+    assert run_all(run, Settings()) == []
+
+
+def test_plain_text_with_a_json_blob_stays_text(tmp_path):
+    log = tmp_path / "app.log"
+    log.write_text(
+        "INFO starting\n{\n  \"config\": {\"retries\": 3}\n}\nINFO done\n",
+        encoding="utf-8",
+    )
+    assert load(str(log)).fmt == "text"

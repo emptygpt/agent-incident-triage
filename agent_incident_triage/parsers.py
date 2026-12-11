@@ -58,11 +58,16 @@ def parse_text(text: str, source: str = "<input>", fmt: str = "auto") -> Run:
     doc = _try_json_document(text)
     array = doc if isinstance(doc, list) and doc and all(isinstance(item, dict) for item in doc) else None
     doc_fmt = frameworks.document_format(doc) if doc is not None else None
+    records = None
     if fmt == "auto":
         if doc_fmt:
             fmt = doc_fmt
         else:
-            fmt = "openai" if array is not None else detect_format(lines)
+            records = _pasted_records(text, lines, array)
+            if records is not None:
+                fmt = records[0]
+            else:
+                fmt = "openai" if array is not None else detect_format(lines)
     if fmt not in FORMATS:
         raise ValueError(f"unknown format {fmt!r}; choose one of {', '.join(FORMATS)}")
 
@@ -88,6 +93,20 @@ def parse_text(text: str, source: str = "<input>", fmt: str = "auto") -> Run:
         return run
 
     parser = {"claude-code": _ClaudeParser, "codex": _CodexParser, "openai": _OpenAIParser}[fmt]()
+    if records is not None:
+        for line_no, obj in records[1]:
+            builder.line_no = line_no
+            builder.raw = json.dumps(obj, ensure_ascii=False)
+            builder.ts = _first(obj, "timestamp", "created_at", "time")
+            parser.parse(builder, obj)
+        run.notes.append(
+            "Input was pasted records (pretty-printed JSON or a JSON array), not one record per line; "
+            "evidence shows each record on one line"
+            + (", with the line it starts on." if records[1][0][0] is not None else ", numbered as items.")
+        )
+        if getattr(parser, "finish", None):
+            parser.finish(builder)
+        return run
     for line_no, line in enumerate(lines, start=1):
         if not line.strip():
             continue
@@ -200,6 +219,40 @@ def _first(obj: dict, *keys: str) -> Any:
     return None
 
 
+RECORD_START = re.compile(r"(?m)^[ \t]*\{")
+
+
+def _pasted_records(text: str, lines: list[str], array: list | None) -> tuple[str, list[tuple[int | None, dict]]] | None:
+    """Claude Code or Codex records pasted the way people paste them into bug reports.
+
+    Either pretty-printed (one record over many lines, often with notes between
+    records) or wrapped in a JSON array. Returns the format and (start line, record)
+    pairs, or None when the input is something else.
+    """
+    if array is not None:
+        found: list[tuple[int | None, dict]] = [(None, item) for item in array]
+    else:
+        if detect_format(lines) != "text":
+            return None
+        decoder, found, pos = json.JSONDecoder(), [], 0
+        for match in RECORD_START.finditer(text):
+            start = match.end() - 1
+            if start < pos:
+                continue
+            try:
+                obj, end = decoder.raw_decode(text, start)
+            except ValueError:
+                continue
+            if isinstance(obj, dict) and "\n" in text[start:end]:
+                found.append((text.count("\n", 0, start) + 1, obj))
+                pos = end
+        if not found:
+            return None
+    fmt = detect_format([json.dumps(obj) for _, obj in found])
+    allowed = ("claude-code", "codex") if array is not None else ("claude-code", "codex", "openai")
+    return (fmt, found) if fmt in allowed else None
+
+
 def _try_json_document(text: str) -> Any:
     """The whole input as one JSON array or object, or None (JSONL and text return None)."""
     stripped = text.strip()
@@ -253,12 +306,16 @@ def _sum_ints(*values: Any) -> int | None:
     return sum(numbers) if numbers else None
 
 
+def _max_int(a: int | None, b: int | None) -> int | None:
+    return b if a is None else a if b is None else max(a, b)
+
+
 # --------------------------------------------------------------------------- Claude Code
 
 
 class _ClaudeParser:
     def __init__(self) -> None:
-        self.seen_usage: set[str] = set()
+        self.seen_usage: dict[str, Event] = {}
 
     def parse(self, b: _Builder, obj: dict) -> None:
         kind = obj.get("type")
@@ -334,19 +391,21 @@ class _ClaudeParser:
         usage = message.get("usage")
         if role == "assistant" and isinstance(usage, dict):
             key = message_id or f"line{b.line_no}"
-            if key not in self.seen_usage:
-                self.seen_usage.add(key)
-                b.add(
-                    "assistant",
-                    "usage",
-                    input_tokens=_sum_ints(
-                        usage.get("input_tokens"),
-                        usage.get("cache_creation_input_tokens"),
-                        usage.get("cache_read_input_tokens"),
-                    ),
-                    output_tokens=_int(usage.get("output_tokens")),
-                    message_id=message_id,
-                )
+            tin = _sum_ints(
+                usage.get("input_tokens"),
+                usage.get("cache_creation_input_tokens"),
+                usage.get("cache_read_input_tokens"),
+            )
+            tout = _int(usage.get("output_tokens"))
+            seen = self.seen_usage.get(key)
+            if seen is None:
+                self.seen_usage[key] = b.add("assistant", "usage", input_tokens=tin, output_tokens=tout,
+                                             message_id=message_id)
+            else:
+                # Claude Code writes one line per content block while the reply streams, each with
+                # the usage so far: the output count grows (8, 8, 310), so keep the largest.
+                seen.input_tokens = _max_int(seen.input_tokens, tin)
+                seen.output_tokens = _max_int(seen.output_tokens, tout)
         stop = message.get("stop_reason")
         if stop and made:
             made[-1].stop_reason = str(stop)
