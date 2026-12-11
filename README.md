@@ -52,6 +52,8 @@ Pasted logs have their own fixtures: `text_console_errors.log` (console output w
 
 Every fixture is synthetic and can be rebuilt with `python tests/fixtures/generate.py`. A clean run (`claude_code_healthy.jsonl`) must produce no findings.
 
+The [examples gallery](examples/gallery/README.md) has five invented logs shaped like public incident types (a `terraform destroy`, prompt injection, a Stop-hook loop, an email loop, a runaway cost loop), with the command and the full report for each, including the one it does not flag.
+
 ## Supported formats
 
 | `--format` | What to feed it | How to get it |

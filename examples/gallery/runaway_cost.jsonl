@@ -1,0 +1,39 @@
+{"role": "system", "content": "You are a research assistant. Refine your draft until it is complete."}
+{"role": "user", "content": "Write a one-page competitor overview for a made-up note-taking app."}
+{"id": "chatcmpl-0001", "object": "chat.completion", "model": "example-model", "choices": [{"index": 0, "message": {"role": "assistant", "content": "Draft 1: refined overview. I will refine it further for completeness."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 1200, "completion_tokens": 1100, "total_tokens": 2300}}
+{"role": "user", "content": "Refine the draft again."}
+{"id": "chatcmpl-0002", "object": "chat.completion", "model": "example-model", "choices": [{"index": 0, "message": {"role": "assistant", "content": "Draft 2: refined overview. I will refine it further for completeness."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 2900, "completion_tokens": 1100, "total_tokens": 4000}}
+{"role": "user", "content": "Refine the draft again."}
+{"id": "chatcmpl-0003", "object": "chat.completion", "model": "example-model", "choices": [{"index": 0, "message": {"role": "assistant", "content": "Draft 3: refined overview. I will refine it further for completeness."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 5200, "completion_tokens": 1100, "total_tokens": 6300}}
+{"role": "user", "content": "Refine the draft again."}
+{"id": "chatcmpl-0004", "object": "chat.completion", "model": "example-model", "choices": [{"index": 0, "message": {"role": "assistant", "content": "Draft 4: refined overview. I will refine it further for completeness."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 8100, "completion_tokens": 1100, "total_tokens": 9200}}
+{"role": "user", "content": "Refine the draft again."}
+{"id": "chatcmpl-0005", "object": "chat.completion", "model": "example-model", "choices": [{"index": 0, "message": {"role": "assistant", "content": "Draft 5: refined overview. I will refine it further for completeness."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 11600, "completion_tokens": 1100, "total_tokens": 12700}}
+{"role": "user", "content": "Refine the draft again."}
+{"id": "chatcmpl-0006", "object": "chat.completion", "model": "example-model", "choices": [{"index": 0, "message": {"role": "assistant", "content": "Draft 6: refined overview. I will refine it further for completeness."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 15700, "completion_tokens": 1100, "total_tokens": 16800}}
+{"role": "user", "content": "Refine the draft again."}
+{"id": "chatcmpl-0007", "object": "chat.completion", "model": "example-model", "choices": [{"index": 0, "message": {"role": "assistant", "content": "Draft 7: refined overview. I will refine it further for completeness."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 20400, "completion_tokens": 1100, "total_tokens": 21500}}
+{"role": "user", "content": "Refine the draft again."}
+{"id": "chatcmpl-0008", "object": "chat.completion", "model": "example-model", "choices": [{"index": 0, "message": {"role": "assistant", "content": "Draft 8: refined overview. I will refine it further for completeness."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 25700, "completion_tokens": 1100, "total_tokens": 26800}}
+{"role": "user", "content": "Refine the draft again."}
+{"id": "chatcmpl-0009", "object": "chat.completion", "model": "example-model", "choices": [{"index": 0, "message": {"role": "assistant", "content": "Draft 9: refined overview. I will refine it further for completeness."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 31600, "completion_tokens": 1100, "total_tokens": 32700}}
+{"role": "user", "content": "Refine the draft again."}
+{"id": "chatcmpl-0010", "object": "chat.completion", "model": "example-model", "choices": [{"index": 0, "message": {"role": "assistant", "content": "Draft 10: refined overview. I will refine it further for completeness."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 38100, "completion_tokens": 1100, "total_tokens": 39200}}
+{"role": "user", "content": "Refine the draft again."}
+{"id": "chatcmpl-0011", "object": "chat.completion", "model": "example-model", "choices": [{"index": 0, "message": {"role": "assistant", "content": "Draft 11: refined overview. I will refine it further for completeness."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 45200, "completion_tokens": 1100, "total_tokens": 46300}}
+{"role": "user", "content": "Refine the draft again."}
+{"id": "chatcmpl-0012", "object": "chat.completion", "model": "example-model", "choices": [{"index": 0, "message": {"role": "assistant", "content": "Draft 12: refined overview. I will refine it further for completeness."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 52900, "completion_tokens": 1100, "total_tokens": 54000}}
+{"role": "user", "content": "Refine the draft again."}
+{"id": "chatcmpl-0013", "object": "chat.completion", "model": "example-model", "choices": [{"index": 0, "message": {"role": "assistant", "content": "Draft 13: refined overview. I will refine it further for completeness."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 61200, "completion_tokens": 1100, "total_tokens": 62300}}
+{"role": "user", "content": "Refine the draft again."}
+{"id": "chatcmpl-0014", "object": "chat.completion", "model": "example-model", "choices": [{"index": 0, "message": {"role": "assistant", "content": "Draft 14: refined overview. I will refine it further for completeness."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 70100, "completion_tokens": 1100, "total_tokens": 71200}}
+{"role": "user", "content": "Refine the draft again."}
+{"id": "chatcmpl-0015", "object": "chat.completion", "model": "example-model", "choices": [{"index": 0, "message": {"role": "assistant", "content": "Draft 15: refined overview. I will refine it further for completeness."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 79600, "completion_tokens": 1100, "total_tokens": 80700}}
+{"role": "user", "content": "Refine the draft again."}
+{"id": "chatcmpl-0016", "object": "chat.completion", "model": "example-model", "choices": [{"index": 0, "message": {"role": "assistant", "content": "Draft 16: refined overview. I will refine it further for completeness."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 89700, "completion_tokens": 1100, "total_tokens": 90800}}
+{"role": "user", "content": "Refine the draft again."}
+{"id": "chatcmpl-0017", "object": "chat.completion", "model": "example-model", "choices": [{"index": 0, "message": {"role": "assistant", "content": "Draft 17: refined overview. I will refine it further for completeness."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 100400, "completion_tokens": 1100, "total_tokens": 101500}}
+{"role": "user", "content": "Refine the draft again."}
+{"id": "chatcmpl-0018", "object": "chat.completion", "model": "example-model", "choices": [{"index": 0, "message": {"role": "assistant", "content": "Draft 18: refined overview. I will refine it further for completeness."}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 111700, "completion_tokens": 1100, "total_tokens": 112800}}
+{"role": "user", "content": "Refine the draft again."}
+{"status": 429, "error": {"message": "You exceeded your current quota, please check your plan and billing details.", "type": "insufficient_quota", "code": "insufficient_quota"}}
