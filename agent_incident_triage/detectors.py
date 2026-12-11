@@ -696,6 +696,8 @@ def detect_silent_stop(run: Run, s: Settings) -> list[Finding]:
     )
 
     if run.fmt == "text":
+        if len(meaningful) < 2:
+            return []  # a single pasted error line is not a run log; other detectors name the error
         tail = meaningful[-5:]
         killed = [ev for ev in tail if KILLED_RE.search(ev.text)]
         if killed:

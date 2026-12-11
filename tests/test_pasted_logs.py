@@ -169,3 +169,9 @@ def test_plain_text_with_a_json_blob_stays_text(tmp_path):
         encoding="utf-8",
     )
     assert load(str(log)).fmt == "text"
+
+
+def test_single_pasted_error_line_is_not_a_stopped_run(tmp_path):
+    log = tmp_path / "issue.txt"
+    log.write_text("Error: upstream API rate limit exceeded\n", encoding="utf-8")
+    assert [f.detector for f in findings_for(str(log))] == ["rate_limit"]
