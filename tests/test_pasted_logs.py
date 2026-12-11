@@ -87,3 +87,48 @@ def test_model_mentioning_a_limit_is_not_a_stop(tmp_path):
         encoding="utf-8",
     )
     assert by_detector(findings_for(str(log)), "turn_limit") == []
+
+
+def test_codex_style_retries_then_turn_error(fixture_path):
+    findings = findings_for(fixture_path("text_retries_exhausted.log"))
+    assert [f.detector for f in findings] == ["retries_exhausted"]
+    finding = findings[0]
+    lines = [e.event.line_no for e in finding.evidence] + finding.extra_lines
+    assert lines == [2, 4, 6, 8, 10, 12], "five retries and the turn error they end on"
+    assert "Turn error: stream disconnected" in finding.summary
+
+
+def test_retries_that_recover_are_not_reported(tmp_path):
+    log = tmp_path / "console.log"
+    log.write_text(
+        "⚠ stream error: connection reset; retrying 1/5 in 200ms…\n"
+        "⚠ stream error: connection reset; retrying 2/5 in 410ms…\n"
+        "Done. All tests pass.\n",
+        encoding="utf-8",
+    )
+    assert findings_for(str(log)) == []
+
+
+def test_wrapped_retry_lines_and_restarted_sequences(tmp_path):
+    rows = []
+    for _ in range(2):  # the user asks again, and the retries start over at 1/5
+        for i, wait in enumerate(["190ms", "400ms", "780ms", "1.5s", "3.1s"], start=1):
+            rows += ["⚠ stream error: stream disconnected before completion: Transport error: error",
+                     f"decoding response body; retrying {i}/5 in {wait}…", ""]
+        rows += ["🖐 stream disconnected before completion: Transport error: error decoding", "response body", "",
+                 "user", "Please try again."]
+    log = tmp_path / "console.log"
+    log.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    findings = findings_for(str(log))
+    assert [f.detector for f in findings] == ["retries_exhausted"], "no separate repeated-error finding"
+    assert findings[0].count == 2
+
+
+def test_durations_do_not_split_a_repeated_error(tmp_path):
+    log = tmp_path / "tool.log"
+    log.write_text(
+        "".join(f"ERROR tool fetch_page failed: upstream timed out after {d}\n" for d in ["200ms", "1.5s", "30s"]),
+        encoding="utf-8",
+    )
+    errors = [f for f in findings_for(str(log)) if f.detector == "repeated_error"]
+    assert len(errors) == 1 and errors[0].count == 3

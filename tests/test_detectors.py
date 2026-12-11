@@ -16,6 +16,7 @@ CASES = [
     ("prompt_injection", "claude_code_prompt_injection.jsonl", "critical"),
     ("silent_stop", "openai_silent_stop.jsonl", "high"),
     ("turn_limit", "text_turn_limit.log", "high"),
+    ("retries_exhausted", "text_retries_exhausted.log", "high"),
 ]
 
 

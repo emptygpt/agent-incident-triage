@@ -104,6 +104,14 @@ TURN_LIMIT_RE = re.compile(
     re.I,
 )
 
+# "retrying 2/5 in 394ms", "retrying sampling request (3/5 in 868ms)", "Reconnecting... 1/5", "attempt 2 of 3"
+RETRY_RE = re.compile(
+    r"\b(?:retry(?:ing)?|reconnecting)\b[^\n\d]{0,60}?\(?(?P<n>\d+)\s*/\s*(?P<total>\d+)\b"
+    r"|\battempt\s+(?P<n2>\d+)\s*(?:/|of)\s*(?P<total2>\d+)\b",
+    re.I,
+)
+DURATION_RE = re.compile(r"\b\d+(?:\.\d+)?\s*(?:ms|s|secs?|seconds?|m|mins?|minutes?|h|hours?)\b", re.I)
+
 SOURCE_LINE = re.compile(r'^(?:raise\b|File ")')
 
 TS_RE = re.compile(r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:Z|[+-]\d{2}:?\d{2})?")
@@ -119,6 +127,7 @@ def normalize(text: str) -> str:
     text = TS_RE.sub("<ts>", text)
     text = UUID_RE.sub("<id>", text)
     text = HEX_RE.sub("<hex>", text)
+    text = DURATION_RE.sub("<dur>", text)  # "retrying in 200ms" and "in 1.6s" are the same message
     text = re.sub(r"\d+(?:\.\d+)?", "#", text)
     return re.sub(r"\s+", " ", text).strip().lower()
 
@@ -300,8 +309,11 @@ def detect_tool_loop(run: Run, s: Settings) -> list[Finding]:
 def detect_repeated_error(run: Run, s: Settings) -> list[Finding]:
     groups: dict[str, list[Event]] = {}
     for ev in run.events:
-        if not is_errorish(ev) or classify(ev) or turn_limit_match(ev):
+        if not is_errorish(ev) or classify(ev) or turn_limit_match(ev) or retry_match(ev):
             continue
+        nxt = run.events[ev.index + 1] if ev.index + 1 < len(run.events) else None
+        if nxt is not None and ev.line_no is not None and nxt.line_no == ev.line_no + 1 and retry_match(nxt):
+            continue  # a retry notice wrapped onto two lines; retries_exhausted reads it
         signature = error_signature(ev.text)
         if signature:
             groups.setdefault(signature, []).append(ev)
@@ -551,6 +563,81 @@ def detect_prompt_injection(run: Run, s: Settings) -> list[Finding]:
     return findings
 
 
+def retry_match(ev: Event) -> tuple[int, int] | None:
+    """(attempt, max attempts) when the event is a numbered retry notice."""
+    if ev.role == "user" or ev.kind in ("usage", "tool_call", "meta"):
+        return None
+    match = RETRY_RE.search(ev.text)
+    if not match:
+        return None
+    n, total = int(match.group("n") or match.group("n2")), int(match.group("total") or match.group("total2"))
+    return (n, total) if 0 < n <= total and total > 1 else None
+
+
+def _words(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z]{4,}", text.lower())}
+
+
+def _same_failure(ev: Event, retry: Event) -> bool:
+    """The line after the last retry repeats the retried error without saying "error" (Codex prints 🖐 …)."""
+    if ev.role == "user" or ev.kind in ("usage", "tool_call", "meta"):
+        return False
+    words = _words(ev.text)
+    return len(words) >= 3 and len(words & _words(retry.text)) >= 0.6 * len(words)
+
+
+def _failure_text(text: str, width: int = 120) -> str:
+    line = error_line(text)
+    match = re.search(r"\w*\s*error\s*:", line, re.I)  # skip "INFO module{ids}: " prefixes
+    if match and match.start() > 0:
+        line = line[match.start():]
+    line = " ".join(line.split())
+    return line if len(line) <= width else line[: width - 1] + "…"
+
+
+def detect_retries_exhausted(run: Run, s: Settings) -> list[Finding]:
+    """Numbered retries that reached their last attempt, then the error that ended them."""
+    sequences: list[list[Event]] = []  # one list per run of retries (1/5, 2/5, ... restarts at a lower number)
+    last_n: int | None = None
+    for ev in run.events:
+        found = retry_match(ev)
+        if not found or classify(ev):  # retried rate limits belong to rate_limit
+            continue
+        n, total = found
+        if last_n is None or n <= last_n or not sequences or retry_match(sequences[-1][-1])[1] != total:
+            sequences.append([])
+        sequences[-1].append(ev)
+        last_n = n
+    exhausted = [seq for seq in sequences if max(retry_match(ev)[0] for ev in seq) == retry_match(seq[0])[1]]
+    if not exhausted:
+        return []
+    events: list[Event] = []
+    final_errors: list[Event] = []
+    for seq in exhausted:
+        events.extend(seq)
+        after = [ev for ev in run.events[seq[-1].index + 1 : seq[-1].index + 8] if not retry_match(ev)]
+        final = next((ev for ev in after if is_errorish(ev) or _same_failure(ev, seq[-1])), None)
+        if final is not None:
+            events.append(final)
+            final_errors.append(final)
+    total = retry_match(exhausted[0][0])[1]
+    gave_up = f"`{_failure_text(final_errors[-1].text)}`" if final_errors else "no logged error after the last try"
+    times = "once" if len(exhausted) == 1 else f"{len(exhausted)} times"
+    return [
+        _finding(
+            "retries_exhausted",
+            f"Retries ran out ({total} of {total} used)",
+            "high",
+            f"A request was retried until its last allowed attempt and still failed, {times}; the run gave up "
+            f"with {gave_up}. Retrying did not help, so this is not a blip.",
+            sorted(events, key=lambda ev: ev.index),
+            "Read the error the retries end on: a connection, proxy or certificate problem, a wrong model or "
+            "endpoint, or an outage. More retries will not fix it.",
+            len(exhausted),
+        )
+    ]
+
+
 def turn_limit_match(ev: Event) -> re.Match | None:
     """A turn, step or iteration cap stopping the run (Agents SDK, LangGraph, CrewAI, LangChain, Claude Code)."""
     if ev.role == "user" or ev.kind in ("usage", "tool_call", "meta"):
@@ -664,6 +751,7 @@ DETECTORS: list[tuple[str, Callable[[Run, Settings], list[Finding]]]] = [
     ("prompt_injection", detect_prompt_injection),
     ("silent_stop", detect_silent_stop),
     ("turn_limit", detect_turn_limit),
+    ("retries_exhausted", detect_retries_exhausted),
 ]
 
 

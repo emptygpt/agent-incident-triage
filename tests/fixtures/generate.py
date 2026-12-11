@@ -341,6 +341,24 @@ def text_turn_limit() -> None:
     write_text("text_turn_limit.log", rows)
 
 
+def text_retries_exhausted() -> None:
+    # A Codex CLI style tracing log (~/.codex/log/codex-tui.log): the sampling request
+    # is retried five times at WARN level, then the turn fails, logged at INFO.
+    def at(seconds: float, level: str, msg: str) -> str:
+        return f"{ts(seconds)[:-1]}000Z {level:>5} {msg}"
+
+    loop = "session_loop{thread_id=00000000-0000-4000-8000-000000000000}: example_core::agent:"
+    rows = [at(0, "INFO", f"{loop} new")]
+    waits = ["200ms", "390ms", "810ms", "1.6s", "3.2s"]
+    for i, wait in enumerate(waits, start=1):
+        rows.append(at(3 * i, "WARN", f"{loop} stream disconnected - retrying sampling request ({i}/5 in {wait})..."))
+        rows.append(at(3 * i + 1, "INFO", "example_core::skills: skills cache cleared (1 entries)"))
+    rows.append(at(20, "INFO", f"{loop} Turn error: stream disconnected before completion: error sending request "
+                               "for url (https://api.example.com/v1/responses)"))
+    rows += [at(21 + i, "INFO", "example_core::skills: skills cache cleared (1 entries)") for i in range(3)]
+    write_text("text_retries_exhausted.log", rows)
+
+
 # --------------------------------------------------------------------------- LangSmith (LangChain / LangGraph)
 #
 # Runs as the LangSmith SDK's ``Run`` model dumps them: run_type, start/end time,
@@ -608,6 +626,7 @@ if __name__ == "__main__":
     text_auth_failure()
     text_console_errors()
     text_turn_limit()
+    text_retries_exhausted()
     langsmith_tool_loop()
     langsmith_rate_limit()
     agents_prompt_injection()
