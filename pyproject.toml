@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agent-incident-triage"
+dynamic = ["version"]
+description = "Read AI agent run logs and flag common production failure patterns in a Markdown report."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "agent-incident-triage contributors" }]
+keywords = ["ai-agents", "llm", "observability", "incident", "logs", "triage"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Environment :: Console",
+    "Topic :: Software Development :: Debuggers",
+]
+dependencies = []
+
+[project.optional-dependencies]
+test = ["pytest>=7"]
+
+[project.scripts]
+agent-incident-triage = "agent_incident_triage.cli:main"
+
+[tool.setuptools]
+packages = ["agent_incident_triage"]
+
+[tool.setuptools.dynamic]
+version = { attr = "agent_incident_triage.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

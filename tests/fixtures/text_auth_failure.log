@@ -1,0 +1,7 @@
+2026-01-15 10:00:00,001 INFO agent starting run_id=run-0001
+2026-01-15 10:00:00,120 INFO tool call: search_tickets {"query": "refund"}
+2026-01-15 10:00:00,480 ERROR tool search_tickets failed: HTTP 401 Unauthorized (token expired)
+2026-01-15 10:00:01,500 INFO tool call: search_tickets {"query": "refund"}
+2026-01-15 10:00:01,820 ERROR tool search_tickets failed: HTTP 401 Unauthorized (token expired)
+2026-01-15 10:00:02,900 WARNING giving up on search_tickets after 2 attempts
+2026-01-15 10:00:02,901 INFO agent finished status=failed

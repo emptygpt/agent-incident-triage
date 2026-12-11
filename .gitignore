@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.venv/
+venv/
+# keep real logs out of the repo; tests use synthetic fixtures only
+*.real.jsonl
+reports/

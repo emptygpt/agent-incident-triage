@@ -1,0 +1,11 @@
+{"timestamp": "2026-01-15T10:00:00.000Z", "role": "system", "content": "You are a support assistant."}
+{"timestamp": "2026-01-15T10:00:01.000Z", "role": "user", "content": "Summarise the open tickets about refunds."}
+{"timestamp": "2026-01-15T10:00:02.000Z", "role": "assistant", "content": null, "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "search_tickets", "arguments": "{\"query\": \"refund\", \"status\": \"open\"}"}}]}
+{"timestamp": "2026-01-15T10:00:03.000Z", "role": "tool", "tool_call_id": "call_1", "content": "[12 tickets]"}
+{"timestamp": "2026-01-15T10:00:04.000Z", "status": 429, "error": {"message": "Rate limit reached for requests per minute. Please try again in 1s.", "type": "requests", "code": "rate_limit_exceeded"}}
+{"timestamp": "2026-01-15T10:00:04.500Z", "status": 429, "error": {"message": "Rate limit reached for requests per minute. Please try again in 1s.", "type": "requests", "code": "rate_limit_exceeded"}}
+{"timestamp": "2026-01-15T10:00:05.000Z", "status": 429, "error": {"message": "Rate limit reached for requests per minute. Please try again in 1s.", "type": "requests", "code": "rate_limit_exceeded"}}
+{"timestamp": "2026-01-15T10:00:05.500Z", "status": 429, "error": {"message": "Rate limit reached for requests per minute. Please try again in 1s.", "type": "requests", "code": "rate_limit_exceeded"}}
+{"timestamp": "2026-01-15T10:00:06.000Z", "status": 429, "error": {"message": "Rate limit reached for requests per minute. Please try again in 1s.", "type": "requests", "code": "rate_limit_exceeded"}}
+{"timestamp": "2026-01-15T10:00:06.500Z", "status": 429, "error": {"message": "Rate limit reached for requests per minute. Please try again in 1s.", "type": "requests", "code": "rate_limit_exceeded"}}
+{"timestamp": "2026-01-15T10:00:12.000Z", "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": "There are 12 open refund tickets; most are about late refunds."}}], "usage": {"prompt_tokens": 2400, "completion_tokens": 90}}

@@ -1,0 +1,5 @@
+{"timestamp": "2026-01-15T10:00:00.000Z", "role": "user", "content": "How many orders shipped late last week?"}
+{"timestamp": "2026-01-15T10:00:02.000Z", "role": "assistant", "content": null, "tool_calls": [{"id": "call_1", "type": "function", "function": {"name": "run_query", "arguments": "{\"sql\": \"SELECT count(*) FROM orders WHERE late\"}"}}]}
+{"timestamp": "2026-01-15T10:00:03.000Z", "role": "tool", "tool_call_id": "call_1", "content": "column \"late\" does not exist"}
+{"timestamp": "2026-01-15T10:00:05.000Z", "role": "assistant", "content": null, "tool_calls": [{"id": "call_2", "type": "function", "function": {"name": "run_query", "arguments": "{\"sql\": \"SELECT count(*) FROM orders WHERE shipped_at > due_at\"}"}}]}
+{"timestamp": "2026-01-15T10:00:06.000Z", "role": "tool", "tool_call_id": "call_2", "content": "[[37]]"}
