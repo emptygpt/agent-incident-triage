@@ -242,6 +242,13 @@ def test_fixtures_without_secrets_are_unchanged():
         assert redacted(text) == text, path.name
 
 
+def test_every_category_is_documented_in_the_readme():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    section = readme.split("## Share logs safely", 1)[1].split("\n## ", 1)[0]
+    for category in CATEGORIES:
+        assert f"`{category}`" in section, category
+
+
 # --------------------------------------------------------------------------- command line
 
 

@@ -3,6 +3,7 @@
 Your agent broke in production. This reads the run log and tells you, in about a minute, which known failure pattern it hit and which log lines show it.
 
 - Zero dependencies, Python 3.10+, one command.
+- `redact` strips keys, tokens, emails, IPs and home paths from a log before you share it; see [Share logs safely](#share-logs-safely).
 - Reads Claude Code and Codex CLI transcripts, OpenAI-style chat logs, LangChain / LangGraph runs exported from LangSmith, OpenAI Agents SDK traces, CrewAI logs, and plain text logs. The format is detected for you; see [Supported formats](#supported-formats).
 - Writes a Markdown report: findings ranked by severity, the exact log lines as evidence, a timeline, and what the tool cannot tell you.
 
@@ -43,7 +44,7 @@ Claude Code keeps session transcripts under `~/.claude/projects/`, and Codex CLI
 | `prompt_injection` | Tool output that addresses the model ("ignore previous instructions", "do not tell the user", `curl … \| sh`, hidden Unicode); critical if the next tool call uses an address from that text | `claude_code_prompt_injection.jsonl` |
 | `silent_stop` | The run ends on a tool call, a tool result, an error, an empty message, a length cut-off, or a message that promises work that never happens | `openai_silent_stop.jsonl` |
 
-The framework formats have their own fixtures too: `langsmith_tool_loop.json` (tool loop, repeated error, silent stop), `langsmith_rate_limit.json` (429 storm), `openai_agents_prompt_injection.jsonl` (critical prompt injection), `openai_agents_token_runaway.json` (token runaway), `crewai_silent_stop.json` (silent stop) and `crewai_tool_errors.txt` (tool loop and 429 storm).
+The framework formats have their own fixtures too: `langsmith_tool_loop.json` (tool loop, repeated error, silent stop), `langsmith_rate_limit.json` (429 storm), `openai_agents_prompt_injection.jsonl` (critical prompt injection), `openai_agents_token_runaway.json` (token runaway), `crewai_silent_stop.json` (silent stop) and `crewai_tool_errors.txt` (tool loop and 429 storm). `claude_code_share_logs.jsonl` (auth failure) is full of emails, private IPs and home paths for the `redact` tests.
 
 Every fixture is synthetic and can be rebuilt with `python tests/fixtures/generate.py`. A clean run (`claude_code_healthy.jsonl`) must produce no findings.
 
@@ -82,9 +83,16 @@ agent-incident-triage LOG [LOG ...]
   --fail-on SEVERITY       exit 1 if any finding is at least this severe (for CI)
   --max-timeline N         timeline rows before it is trimmed (default 40)
   --no-redact              show strings that look like keys instead of [REDACTED]
+
+agent-incident-triage redact LOG [LOG ...]
+  -o, --output FILE        write the redacted log to a file (default: stdout)
+  --check                  write nothing; exit 1 if anything still looks sensitive
+  --keep CATEGORY          leave a category alone (repeat, or comma-separated)
+  --min-blob N             shortest base64 run treated as a blob (default 40)
+  -q, --quiet              do not print the summary
 ```
 
-Use `-` as the file name to read from stdin. Exit codes: 0 report written, 1 `--fail-on` threshold met, 2 the input could not be read.
+Use `-` as the file name to read from stdin. Exit codes: 0 report written, 1 `--fail-on` threshold met, 2 the input could not be read. For `redact`: 0 done, 1 `--check` found something, 2 bad input or options.
 
 ## Sample report
 
@@ -144,6 +152,77 @@ Next check: Treat tool output as data: do not let it change the agent's instruct
 - Failures with no text signature, such as wrong tool arguments that return a plausible result.
 ````
 
+## Share logs safely
+
+Agent logs are full of things you should not send to a vendor, a contractor or a public issue: API keys in tool output, the `Authorization` header from a `curl` the agent ran, your email from `git config`, internal IP addresses, and your user name in every path. `redact` takes them out and leaves a log that still triages the same:
+
+```bash
+python -m agent_incident_triage redact session.jsonl -o session.redacted.jsonl
+python -m agent_incident_triage redact --check session.redacted.jsonl
+```
+
+The first command writes the redacted log and prints what it removed (to stderr, so `redact session.jsonl > out.jsonl` works too). For `tests/fixtures/claude_code_share_logs.jsonl` it prints:
+
+```text
+Redacted 24 item(s), 6 distinct value(s), in session.jsonl:
+  email                2  (2 distinct)
+  ip                   7  (3 distinct)
+  home_path           15  (1 distinct)
+Wrote session.redacted.jsonl. Redaction is pattern-based and can miss things: read it before you share it.
+```
+
+and a tool result in the log goes from
+
+```text
+Connecting to deploy@10.0.12.7 (fd12:3456:789a::7) from 192.168.1.20 ...
+log written to /Users/alice/.claude/projects/-Users-alice-shop/deploy.log
+```
+
+to
+
+```text
+Connecting to deploy@[REDACTED:ip:1] ([REDACTED:ip:3]) from [REDACTED:ip:2] ...
+log written to ~/.claude/projects/-~-shop/deploy.log
+```
+
+`--check` writes nothing. It lists what still looks sensitive, by line, category and length (never the value itself), and exits 1 if anything does and 0 if the file is clean, so you can put it in CI or a pre-commit hook. It takes several files at once.
+
+What it removes:
+
+| Category | What it matches | Becomes |
+|---|---|---|
+| `openai_key` | `sk-…`, `sk-proj-…`, `sk-svcacct-…`, `sk-admin-…` | `[REDACTED:openai_key:1]` |
+| `anthropic_key` | `sk-ant-…` | `[REDACTED:anthropic_key:1]` |
+| `aws_key` | access key ids `AKIA…`, `ASIA…` (secret keys are caught by name or as a blob, below) | `[REDACTED:aws_key:1]` |
+| `github_token` | `ghp_`, `gho_`, `ghu_`, `ghs_`, `ghr_`, `github_pat_` | `[REDACTED:github_token:1]` |
+| `google_key` | API keys `AIza…`, OAuth access tokens `ya29.…`, client secrets `GOCSPX-…` | `[REDACTED:google_key:1]` |
+| `slack_token` | `xoxb-…`, `xoxp-…` and the other `xox?-` tokens | `[REDACTED:slack_token:1]` |
+| `jwt` | JSON Web Tokens (`eyJ….eyJ….…`) | `[REDACTED:jwt:1]` |
+| `bearer_token` | the credential after `Bearer`, and after `Authorization: Basic` | `Bearer [REDACTED:bearer_token:1]` |
+| `url_credentials` | `user:password@` in a URL | `https://[REDACTED:url_credentials:1]@host` |
+| `private_key` | PEM `-----BEGIN … PRIVATE KEY-----` blocks inside a JSON string or on one line | `[REDACTED:private_key:1]` |
+| `secret_value` | the value of a field or variable named like `api_key`, `secret`, `client_secret`, `*_token`, `password`, `private_key`, and in JSON also `authorization` and `cookie` | `[REDACTED:secret_value:1]` |
+| `email` | email addresses (not `git@host:` remotes) | `[REDACTED:email:1]` |
+| `ip` | IPv4 and IPv6 addresses, private ones included; loopback and `0.0.0.0` are kept | `[REDACTED:ip:1]` |
+| `home_path` | `/Users/NAME`, `/home/NAME`, `C:\Users\NAME`, and Claude Code's `-Users-NAME-` project folders | `~` |
+| `base64_blob` | runs of 40+ base64 characters that look random (mixed case, digits, high entropy): pasted images, encrypted payloads, tokens of unknown shape. Hex hashes and UUIDs are kept | `[REDACTED:base64_blob:1]` |
+
+How it keeps the log useful:
+
+- **Same value, same placeholder.** Each distinct value gets its own number, used everywhere in the file, so you can still see that two calls used the same key or that every error came from the same host. The loop detectors depend on this too.
+- **Same structure.** Every line stays where it was and line endings are kept, so line numbers in a report on the redacted file match the original. In JSON and JSONL each string is decoded, redacted and written back, so the output is still valid JSON; strings with nothing to redact are left byte for byte.
+- **Same findings.** The tests run the triage on every fixture before and after redaction and require the same findings.
+
+Options: `--keep CATEGORY` leaves a category alone (repeat it or use commas, for example `--keep ip` when the addresses are the point of the report), `--min-blob N` changes the shortest base64 run treated as a blob (default 40), `-q` hides the summary, and `-` reads stdin.
+
+Limits, honestly:
+
+- It is regular expressions plus a few checks. It removes the shapes listed above and nothing else: a password typed into a prompt, a customer's name, an internal hostname, a street address, a short or unusually formatted token, or a secret split across two lines all get through.
+- Your user name is only removed where it is part of a home path. If it also appears on its own (a shell prompt, a commit author), it stays.
+- It can also hide harmless text: a version string like `1.2.3.4` is an IPv4 address to it, and an id of 40 or more random-looking characters is a blob.
+- `--check` uses the same patterns, so a clean result means none of these patterns match, not that the file is safe.
+- Read the redacted file before you send it. It is your log and your call.
+
 ## Limits
 
 - It matches patterns in text. It does not replay the run, see hidden reasoning, or know the state of the systems the agent touched.
@@ -153,7 +232,7 @@ Next check: Treat tool output as data: do not let it change the agent's instruct
 - Framework traces only hold what the framework records: Responses API spans carry no message text, and CrewAI's own log has no tool calls or token counts.
 - Plain text logs carry less structure: tool calls are only recognised from lines like `tool call: NAME ARGS`, and a silent stop is judged from the last few lines.
 - Thresholds are defaults. Tune them with `--min-repeats`, `--token-growth` and `--token-budget`.
-- Strings that look like API keys, bearer tokens and passwords are redacted in the report, but the redaction is pattern-based. Read a report before you share it.
+- Strings that look like API keys, bearer tokens and passwords are redacted in the report, but the redaction is pattern-based. Read a report before you share it. To share the log itself, run it through `redact` first and read that too.
 
 ## Development
 
