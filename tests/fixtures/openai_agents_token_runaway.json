@@ -1,0 +1,283 @@
+{
+  "data": [
+    {
+      "object": "trace",
+      "id": "trace_00000000000000000000000000000001",
+      "workflow_name": "Quarterly report",
+      "group_id": null,
+      "metadata": null
+    },
+    {
+      "object": "trace.span",
+      "id": "span_000000000000000000000001",
+      "trace_id": "trace_00000000000000000000000000000001",
+      "parent_id": null,
+      "started_at": "2026-01-15T10:00:00+00:00",
+      "ended_at": "2026-01-15T10:01:00+00:00",
+      "span_data": {
+        "type": "agent",
+        "name": "Analyst",
+        "handoffs": [],
+        "tools": [
+          "read_file"
+        ],
+        "output_type": "str"
+      },
+      "error": null
+    },
+    {
+      "object": "trace.span",
+      "id": "span_000000000000000000000002",
+      "trace_id": "trace_00000000000000000000000000000001",
+      "parent_id": "span_000000000000000000000001",
+      "started_at": "2026-01-15T10:00:00.500000+00:00",
+      "ended_at": "2026-01-15T10:00:02.500000+00:00",
+      "span_data": {
+        "type": "response",
+        "response_id": "resp_0001",
+        "usage": {
+          "input_tokens": 1800,
+          "output_tokens": 120
+        }
+      },
+      "error": null
+    },
+    {
+      "object": "trace.span",
+      "id": "span_000000000000000000000003",
+      "trace_id": "trace_00000000000000000000000000000001",
+      "parent_id": "span_000000000000000000000001",
+      "started_at": "2026-01-15T10:00:02.600000+00:00",
+      "ended_at": "2026-01-15T10:00:03.500000+00:00",
+      "span_data": {
+        "type": "function",
+        "name": "read_file",
+        "input": "{\"path\": \"reports/part-1.csv\"}",
+        "output": "[6000 characters of reports/part-1.csv]",
+        "mcp_data": null
+      },
+      "error": null
+    },
+    {
+      "object": "trace.span",
+      "id": "span_000000000000000000000004",
+      "trace_id": "trace_00000000000000000000000000000001",
+      "parent_id": "span_000000000000000000000001",
+      "started_at": "2026-01-15T10:00:06.500000+00:00",
+      "ended_at": "2026-01-15T10:00:08.500000+00:00",
+      "span_data": {
+        "type": "response",
+        "response_id": "resp_0002",
+        "usage": {
+          "input_tokens": 3420,
+          "output_tokens": 120
+        }
+      },
+      "error": null
+    },
+    {
+      "object": "trace.span",
+      "id": "span_000000000000000000000005",
+      "trace_id": "trace_00000000000000000000000000000001",
+      "parent_id": "span_000000000000000000000001",
+      "started_at": "2026-01-15T10:00:08.600000+00:00",
+      "ended_at": "2026-01-15T10:00:09.500000+00:00",
+      "span_data": {
+        "type": "function",
+        "name": "read_file",
+        "input": "{\"path\": \"reports/part-2.csv\"}",
+        "output": "[12000 characters of reports/part-2.csv]",
+        "mcp_data": null
+      },
+      "error": null
+    },
+    {
+      "object": "trace.span",
+      "id": "span_000000000000000000000006",
+      "trace_id": "trace_00000000000000000000000000000001",
+      "parent_id": "span_000000000000000000000001",
+      "started_at": "2026-01-15T10:00:12.500000+00:00",
+      "ended_at": "2026-01-15T10:00:14.500000+00:00",
+      "span_data": {
+        "type": "response",
+        "response_id": "resp_0003",
+        "usage": {
+          "input_tokens": 6498,
+          "output_tokens": 120
+        }
+      },
+      "error": null
+    },
+    {
+      "object": "trace.span",
+      "id": "span_000000000000000000000007",
+      "trace_id": "trace_00000000000000000000000000000001",
+      "parent_id": "span_000000000000000000000001",
+      "started_at": "2026-01-15T10:00:14.600000+00:00",
+      "ended_at": "2026-01-15T10:00:15.500000+00:00",
+      "span_data": {
+        "type": "function",
+        "name": "read_file",
+        "input": "{\"path\": \"reports/part-3.csv\"}",
+        "output": "[18000 characters of reports/part-3.csv]",
+        "mcp_data": null
+      },
+      "error": null
+    },
+    {
+      "object": "trace.span",
+      "id": "span_000000000000000000000008",
+      "trace_id": "trace_00000000000000000000000000000001",
+      "parent_id": "span_000000000000000000000001",
+      "started_at": "2026-01-15T10:00:18.500000+00:00",
+      "ended_at": "2026-01-15T10:00:20.500000+00:00",
+      "span_data": {
+        "type": "response",
+        "response_id": "resp_0004",
+        "usage": {
+          "input_tokens": 12346,
+          "output_tokens": 120
+        }
+      },
+      "error": null
+    },
+    {
+      "object": "trace.span",
+      "id": "span_000000000000000000000009",
+      "trace_id": "trace_00000000000000000000000000000001",
+      "parent_id": "span_000000000000000000000001",
+      "started_at": "2026-01-15T10:00:20.600000+00:00",
+      "ended_at": "2026-01-15T10:00:21.500000+00:00",
+      "span_data": {
+        "type": "function",
+        "name": "read_file",
+        "input": "{\"path\": \"reports/part-4.csv\"}",
+        "output": null,
+        "mcp_data": null
+      },
+      "error": {
+        "message": "Error running tool",
+        "data": {
+          "tool_name": "read_file",
+          "error": "FileNotFoundError: reports/part-4.csv"
+        }
+      }
+    },
+    {
+      "object": "trace.span",
+      "id": "span_000000000000000000000010",
+      "trace_id": "trace_00000000000000000000000000000001",
+      "parent_id": "span_000000000000000000000001",
+      "started_at": "2026-01-15T10:00:24.500000+00:00",
+      "ended_at": "2026-01-15T10:00:26.500000+00:00",
+      "span_data": {
+        "type": "response",
+        "response_id": "resp_0005",
+        "usage": {
+          "input_tokens": 23457,
+          "output_tokens": 120
+        }
+      },
+      "error": null
+    },
+    {
+      "object": "trace.span",
+      "id": "span_000000000000000000000011",
+      "trace_id": "trace_00000000000000000000000000000001",
+      "parent_id": "span_000000000000000000000001",
+      "started_at": "2026-01-15T10:00:26.600000+00:00",
+      "ended_at": "2026-01-15T10:00:27.500000+00:00",
+      "span_data": {
+        "type": "function",
+        "name": "read_file",
+        "input": "{\"path\": \"reports/part-5.csv\"}",
+        "output": "[30000 characters of reports/part-5.csv]",
+        "mcp_data": null
+      },
+      "error": null
+    },
+    {
+      "object": "trace.span",
+      "id": "span_000000000000000000000012",
+      "trace_id": "trace_00000000000000000000000000000001",
+      "parent_id": "span_000000000000000000000001",
+      "started_at": "2026-01-15T10:00:30.500000+00:00",
+      "ended_at": "2026-01-15T10:00:32.500000+00:00",
+      "span_data": {
+        "type": "response",
+        "response_id": "resp_0006",
+        "usage": {
+          "input_tokens": 44568,
+          "output_tokens": 120
+        }
+      },
+      "error": null
+    },
+    {
+      "object": "trace.span",
+      "id": "span_000000000000000000000013",
+      "trace_id": "trace_00000000000000000000000000000001",
+      "parent_id": "span_000000000000000000000001",
+      "started_at": "2026-01-15T10:00:32.600000+00:00",
+      "ended_at": "2026-01-15T10:00:33.500000+00:00",
+      "span_data": {
+        "type": "function",
+        "name": "read_file",
+        "input": "{\"path\": \"reports/part-6.csv\"}",
+        "output": "[36000 characters of reports/part-6.csv]",
+        "mcp_data": null
+      },
+      "error": null
+    },
+    {
+      "object": "trace.span",
+      "id": "span_000000000000000000000014",
+      "trace_id": "trace_00000000000000000000000000000001",
+      "parent_id": "span_000000000000000000000001",
+      "started_at": "2026-01-15T10:00:36.500000+00:00",
+      "ended_at": "2026-01-15T10:00:38.500000+00:00",
+      "span_data": {
+        "type": "response",
+        "response_id": "resp_0007",
+        "usage": {
+          "input_tokens": 84679,
+          "output_tokens": 120
+        }
+      },
+      "error": null
+    },
+    {
+      "object": "trace.span",
+      "id": "span_000000000000000000000015",
+      "trace_id": "trace_00000000000000000000000000000001",
+      "parent_id": "span_000000000000000000000001",
+      "started_at": "2026-01-15T10:00:38.600000+00:00",
+      "ended_at": "2026-01-15T10:00:39.500000+00:00",
+      "span_data": {
+        "type": "function",
+        "name": "read_file",
+        "input": "{\"path\": \"reports/part-7.csv\"}",
+        "output": "[42000 characters of reports/part-7.csv]",
+        "mcp_data": null
+      },
+      "error": null
+    },
+    {
+      "object": "trace.span",
+      "id": "span_000000000000000000000016",
+      "trace_id": "trace_00000000000000000000000000000001",
+      "parent_id": "span_000000000000000000000001",
+      "started_at": "2026-01-15T10:00:42.500000+00:00",
+      "ended_at": "2026-01-15T10:00:44.500000+00:00",
+      "span_data": {
+        "type": "response",
+        "response_id": "resp_0008",
+        "usage": {
+          "input_tokens": 160890,
+          "output_tokens": 120
+        }
+      },
+      "error": null
+    }
+  ]
+}

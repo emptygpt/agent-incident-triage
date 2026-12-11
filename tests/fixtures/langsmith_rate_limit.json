@@ -1,0 +1,338 @@
+{
+  "id": "00000000-0000-4000-9000-000000000001",
+  "name": "support_agent",
+  "run_type": "chain",
+  "start_time": "2026-01-15T10:00:00+00:00",
+  "end_time": "2026-01-15T10:00:09+00:00",
+  "inputs": {
+    "question": "Draft a reply to the customer asking about a late delivery."
+  },
+  "outputs": {
+    "output": "Sorry for the delay. Your parcel is now out for delivery."
+  },
+  "error": null,
+  "status": "success",
+  "parent_run_id": null,
+  "trace_id": "00000000-0000-4000-9000-000000000001",
+  "dotted_order": "20260115T100000000000Z00000000-0000-4000-9000-000000000001",
+  "extra": {
+    "metadata": {}
+  },
+  "tags": [],
+  "prompt_tokens": null,
+  "completion_tokens": null,
+  "total_tokens": null,
+  "child_runs": [
+    {
+      "id": "00000000-0000-4000-9000-000000000002",
+      "name": "ChatOpenAI",
+      "run_type": "llm",
+      "start_time": "2026-01-15T10:00:00.200000+00:00",
+      "end_time": "2026-01-15T10:00:00.500000+00:00",
+      "inputs": {
+        "messages": [
+          [
+            {
+              "lc": 1,
+              "type": "constructor",
+              "id": [
+                "langchain",
+                "schema",
+                "messages",
+                "SystemMessage"
+              ],
+              "kwargs": {
+                "content": "You draft polite support replies.",
+                "type": "system"
+              }
+            },
+            {
+              "lc": 1,
+              "type": "constructor",
+              "id": [
+                "langchain",
+                "schema",
+                "messages",
+                "HumanMessage"
+              ],
+              "kwargs": {
+                "content": "Draft a reply to the customer asking about a late delivery.",
+                "type": "human"
+              }
+            }
+          ]
+        ]
+      },
+      "outputs": null,
+      "error": "RateLimitError(\"Error code: 429 - {'error': {'message': 'Rate limit reached for requests per minute. Please try again in 1s.', 'type': 'requests', 'code': 'rate_limit_exceeded'}}\")Traceback (most recent call last):\n  File \"client.py\", line 88, in create\nRateLimitError: Error code: 429 - rate_limit_exceeded",
+      "status": "error",
+      "parent_run_id": "00000000-0000-4000-9000-000000000001",
+      "trace_id": "00000000-0000-4000-9000-000000000001",
+      "dotted_order": "20260115T100000000000Z00000000-0000-4000-9000-000000000001.20260115T100000200000Z00000000-0000-4000-9000-000000000002",
+      "extra": {
+        "metadata": {}
+      },
+      "tags": [],
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "total_tokens": null,
+      "child_runs": []
+    },
+    {
+      "id": "00000000-0000-4000-9000-000000000003",
+      "name": "ChatOpenAI",
+      "run_type": "llm",
+      "start_time": "2026-01-15T10:00:00.800000+00:00",
+      "end_time": "2026-01-15T10:00:01.100000+00:00",
+      "inputs": {
+        "messages": [
+          [
+            {
+              "lc": 1,
+              "type": "constructor",
+              "id": [
+                "langchain",
+                "schema",
+                "messages",
+                "SystemMessage"
+              ],
+              "kwargs": {
+                "content": "You draft polite support replies.",
+                "type": "system"
+              }
+            },
+            {
+              "lc": 1,
+              "type": "constructor",
+              "id": [
+                "langchain",
+                "schema",
+                "messages",
+                "HumanMessage"
+              ],
+              "kwargs": {
+                "content": "Draft a reply to the customer asking about a late delivery.",
+                "type": "human"
+              }
+            }
+          ]
+        ]
+      },
+      "outputs": null,
+      "error": "RateLimitError(\"Error code: 429 - {'error': {'message': 'Rate limit reached for requests per minute. Please try again in 1s.', 'type': 'requests', 'code': 'rate_limit_exceeded'}}\")Traceback (most recent call last):\n  File \"client.py\", line 88, in create\nRateLimitError: Error code: 429 - rate_limit_exceeded",
+      "status": "error",
+      "parent_run_id": "00000000-0000-4000-9000-000000000001",
+      "trace_id": "00000000-0000-4000-9000-000000000001",
+      "dotted_order": "20260115T100000000000Z00000000-0000-4000-9000-000000000001.20260115T100000800000Z00000000-0000-4000-9000-000000000003",
+      "extra": {
+        "metadata": {}
+      },
+      "tags": [],
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "total_tokens": null,
+      "child_runs": []
+    },
+    {
+      "id": "00000000-0000-4000-9000-000000000004",
+      "name": "ChatOpenAI",
+      "run_type": "llm",
+      "start_time": "2026-01-15T10:00:01.400000+00:00",
+      "end_time": "2026-01-15T10:00:01.700000+00:00",
+      "inputs": {
+        "messages": [
+          [
+            {
+              "lc": 1,
+              "type": "constructor",
+              "id": [
+                "langchain",
+                "schema",
+                "messages",
+                "SystemMessage"
+              ],
+              "kwargs": {
+                "content": "You draft polite support replies.",
+                "type": "system"
+              }
+            },
+            {
+              "lc": 1,
+              "type": "constructor",
+              "id": [
+                "langchain",
+                "schema",
+                "messages",
+                "HumanMessage"
+              ],
+              "kwargs": {
+                "content": "Draft a reply to the customer asking about a late delivery.",
+                "type": "human"
+              }
+            }
+          ]
+        ]
+      },
+      "outputs": null,
+      "error": "RateLimitError(\"Error code: 429 - {'error': {'message': 'Rate limit reached for requests per minute. Please try again in 1s.', 'type': 'requests', 'code': 'rate_limit_exceeded'}}\")Traceback (most recent call last):\n  File \"client.py\", line 88, in create\nRateLimitError: Error code: 429 - rate_limit_exceeded",
+      "status": "error",
+      "parent_run_id": "00000000-0000-4000-9000-000000000001",
+      "trace_id": "00000000-0000-4000-9000-000000000001",
+      "dotted_order": "20260115T100000000000Z00000000-0000-4000-9000-000000000001.20260115T100001400000Z00000000-0000-4000-9000-000000000004",
+      "extra": {
+        "metadata": {}
+      },
+      "tags": [],
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "total_tokens": null,
+      "child_runs": []
+    },
+    {
+      "id": "00000000-0000-4000-9000-000000000005",
+      "name": "ChatOpenAI",
+      "run_type": "llm",
+      "start_time": "2026-01-15T10:00:02+00:00",
+      "end_time": "2026-01-15T10:00:02.300000+00:00",
+      "inputs": {
+        "messages": [
+          [
+            {
+              "lc": 1,
+              "type": "constructor",
+              "id": [
+                "langchain",
+                "schema",
+                "messages",
+                "SystemMessage"
+              ],
+              "kwargs": {
+                "content": "You draft polite support replies.",
+                "type": "system"
+              }
+            },
+            {
+              "lc": 1,
+              "type": "constructor",
+              "id": [
+                "langchain",
+                "schema",
+                "messages",
+                "HumanMessage"
+              ],
+              "kwargs": {
+                "content": "Draft a reply to the customer asking about a late delivery.",
+                "type": "human"
+              }
+            }
+          ]
+        ]
+      },
+      "outputs": null,
+      "error": "RateLimitError(\"Error code: 429 - {'error': {'message': 'Rate limit reached for requests per minute. Please try again in 1s.', 'type': 'requests', 'code': 'rate_limit_exceeded'}}\")Traceback (most recent call last):\n  File \"client.py\", line 88, in create\nRateLimitError: Error code: 429 - rate_limit_exceeded",
+      "status": "error",
+      "parent_run_id": "00000000-0000-4000-9000-000000000001",
+      "trace_id": "00000000-0000-4000-9000-000000000001",
+      "dotted_order": "20260115T100000000000Z00000000-0000-4000-9000-000000000001.20260115T100002000000Z00000000-0000-4000-9000-000000000005",
+      "extra": {
+        "metadata": {}
+      },
+      "tags": [],
+      "prompt_tokens": null,
+      "completion_tokens": null,
+      "total_tokens": null,
+      "child_runs": []
+    },
+    {
+      "id": "00000000-0000-4000-9000-000000000006",
+      "name": "ChatOpenAI",
+      "run_type": "llm",
+      "start_time": "2026-01-15T10:00:07+00:00",
+      "end_time": "2026-01-15T10:00:08.800000+00:00",
+      "inputs": {
+        "messages": [
+          [
+            {
+              "lc": 1,
+              "type": "constructor",
+              "id": [
+                "langchain",
+                "schema",
+                "messages",
+                "SystemMessage"
+              ],
+              "kwargs": {
+                "content": "You draft polite support replies.",
+                "type": "system"
+              }
+            },
+            {
+              "lc": 1,
+              "type": "constructor",
+              "id": [
+                "langchain",
+                "schema",
+                "messages",
+                "HumanMessage"
+              ],
+              "kwargs": {
+                "content": "Draft a reply to the customer asking about a late delivery.",
+                "type": "human"
+              }
+            }
+          ]
+        ]
+      },
+      "outputs": {
+        "generations": [
+          [
+            {
+              "text": "Sorry for the delay. Your parcel is now out for delivery.",
+              "type": "ChatGeneration",
+              "generation_info": {
+                "finish_reason": "stop"
+              },
+              "message": {
+                "lc": 1,
+                "type": "constructor",
+                "id": [
+                  "langchain",
+                  "schema",
+                  "messages",
+                  "AIMessage"
+                ],
+                "kwargs": {
+                  "content": "Sorry for the delay. Your parcel is now out for delivery.",
+                  "type": "ai",
+                  "usage_metadata": {
+                    "input_tokens": 410,
+                    "output_tokens": 22,
+                    "total_tokens": 432
+                  },
+                  "response_metadata": {
+                    "finish_reason": "stop"
+                  }
+                }
+              }
+            }
+          ]
+        ],
+        "llm_output": null,
+        "type": "LLMResult"
+      },
+      "error": null,
+      "status": "success",
+      "parent_run_id": "00000000-0000-4000-9000-000000000001",
+      "trace_id": "00000000-0000-4000-9000-000000000001",
+      "dotted_order": "20260115T100000000000Z00000000-0000-4000-9000-000000000001.20260115T100007000000Z00000000-0000-4000-9000-000000000006",
+      "extra": {
+        "metadata": {}
+      },
+      "tags": [],
+      "prompt_tokens": 410,
+      "completion_tokens": 22,
+      "total_tokens": 432,
+      "child_runs": []
+    }
+  ]
+}
