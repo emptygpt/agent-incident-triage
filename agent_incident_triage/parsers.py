@@ -8,6 +8,11 @@ Supported inputs (auto-detected):
                    conversation, one API response (``choices``/``usage``) or one
                    API error per line; a JSON array of messages also works
 * ``text``         plain text logs, one entry per line
+* ``langsmith``    LangChain / LangGraph runs exported from LangSmith (JSON or JSONL)
+* ``openai-agents`` OpenAI Agents SDK traces and spans (JSON or JSONL)
+* ``crewai``       CrewAI ``output_log_file`` logs (``.txt`` or ``.json``)
+
+The last three live in ``frameworks.py``.
 """
 
 from __future__ import annotations
@@ -17,9 +22,10 @@ import re
 import sys
 from typing import Any, Iterable
 
+from . import frameworks
 from .model import Event, Run
 
-FORMATS = ("claude-code", "codex", "openai", "text")
+FORMATS = ("claude-code", "codex", "openai", "text") + frameworks.FORMATS
 
 CODEX_OUTER_TYPES = {"session_meta", "response_item", "event_msg", "turn_context", "compacted"}
 CODEX_ITEM_TYPES = {
@@ -49,14 +55,23 @@ def load(path: str, fmt: str = "auto") -> Run:
 
 def parse_text(text: str, source: str = "<input>", fmt: str = "auto") -> Run:
     lines = text.splitlines()
-    array = _try_json_array(text)
+    doc = _try_json_document(text)
+    array = doc if isinstance(doc, list) and doc and all(isinstance(item, dict) for item in doc) else None
+    doc_fmt = frameworks.document_format(doc) if doc is not None else None
     if fmt == "auto":
-        fmt = "openai" if array is not None else detect_format(lines)
+        if doc_fmt:
+            fmt = doc_fmt
+        else:
+            fmt = "openai" if array is not None else detect_format(lines)
     if fmt not in FORMATS:
         raise ValueError(f"unknown format {fmt!r}; choose one of {', '.join(FORMATS)}")
 
     builder = _Builder()
     run = Run(source=source, fmt=fmt, events=builder.events, total_lines=len(lines))
+
+    if fmt in frameworks.FORMATS:
+        _parse_framework(builder, run, fmt, text, lines, doc)
+        return run
 
     if array is not None and fmt == "openai":
         for position, item in enumerate(array, start=1):
@@ -93,10 +108,37 @@ def parse_text(text: str, source: str = "<input>", fmt: str = "auto") -> Run:
     return run
 
 
+def _parse_framework(builder: "_Builder", run: Run, fmt: str, text: str, lines: list[str], doc: Any) -> None:
+    if doc is not None and (isinstance(doc, list) or frameworks.document_format(doc) == fmt or len(lines) > 1):
+        items = frameworks.document_items(fmt, doc, text)
+        if not any(item.line_no for item in items):
+            run.notes.append("Input was one JSON document, so evidence shows items, not file line numbers.")
+    elif fmt == "crewai" and frameworks.looks_like_crewai_text(lines):
+        items = frameworks.parse_crewai_text(lines)
+    else:
+        items = []
+        for line_no, line in enumerate(lines, start=1):
+            if not line.strip():
+                continue
+            try:
+                obj = json.loads(line)
+            except ValueError:
+                run.skipped_lines.append(line_no)
+                continue
+            if not isinstance(obj, dict):
+                run.skipped_lines.append(line_no)
+                continue
+            for record in frameworks.expand(fmt, obj):
+                items.append(frameworks.Item(record, line_no, line))
+    frameworks.PARSERS[fmt](builder, items, run)
+
+
 def detect_format(lines: list[str]) -> str:
     sample = [line for line in lines if line.strip()][:200]
     if not sample:
         return "text"
+    if frameworks.looks_like_crewai_text(sample):
+        return "crewai"
     objects: list[dict] = []
     for line in sample:
         try:
@@ -108,10 +150,13 @@ def detect_format(lines: list[str]) -> str:
     if len(objects) < 0.6 * len(sample):
         return "text"
 
-    scores = {"claude-code": 0, "codex": 0, "openai": 0}
+    scores = {"claude-code": 0, "codex": 0, "openai": 0, "langsmith": 0, "openai-agents": 0, "crewai": 0}
     for obj in objects:
         kind = obj.get("type")
-        if kind in CLAUDE_TYPES and (
+        framework = frameworks.classify_object(obj)
+        if framework:
+            scores[framework] += 1
+        elif kind in CLAUDE_TYPES and (
             "message" in obj or "sessionId" in obj or "uuid" in obj or "parentUuid" in obj
         ):
             scores["claude-code"] += 1
@@ -155,17 +200,16 @@ def _first(obj: dict, *keys: str) -> Any:
     return None
 
 
-def _try_json_array(text: str) -> list | None:
+def _try_json_document(text: str) -> Any:
+    """The whole input as one JSON array or object, or None (JSONL and text return None)."""
     stripped = text.strip()
-    if not stripped.startswith("["):
+    if not stripped.startswith(("[", "{")):
         return None
     try:
         value = json.loads(stripped)
     except ValueError:
         return None
-    if isinstance(value, list) and value and all(isinstance(item, dict) for item in value):
-        return value
-    return None
+    return value if isinstance(value, (list, dict)) else None
 
 
 def content_to_text(content: Any) -> str:
